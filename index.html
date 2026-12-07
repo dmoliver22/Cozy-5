@@ -58,12 +58,19 @@ button:focus-visible,[role=button]:focus-visible,select:focus-visible{outline:2p
 .tbtn.danger{color:var(--c-drums)}
 
 /* ---- lanes ---- */
-.lanes{position:relative;display:grid;grid-template-columns:72px 1fr 28px 28px;grid-auto-rows:22px;gap:3px 4px;flex:none;align-items:stretch}
+.lanes{position:relative;display:grid;grid-template-columns:32px 76px 1fr 28px 28px;grid-auto-rows:24px;gap:3px 4px;flex:none;align-items:stretch}
 .lane{display:contents}
 .lname{font-family:var(--display);font-weight:800;font-size:10px;letter-spacing:.02em;text-align:left;padding-left:7px;white-space:nowrap;overflow:hidden;border-radius:6px;
   background:color-mix(in srgb,var(--c) 14%,var(--panel));border-left:3px solid var(--c);color:var(--text)}
 .lane.cur .lname{background:var(--c);color:var(--ink)}
-.lane.rec .lname{box-shadow:0 0 0 2px var(--rec), 0 0 14px var(--rec)}
+/* one button per lane, RC-505 style: empty = record, recording = tap to close/stop, playing = tap to overdub */
+.lr{border-radius:7px;background:var(--panel);border:1px solid var(--line);font-size:13px;line-height:1;color:var(--muted);display:flex;align-items:center;justify-content:center}
+.lane.has .lr{color:var(--c-keys);border-color:color-mix(in srgb,var(--c-keys) 40%,transparent)}
+.lane.rec .lr{background:var(--rec);color:#fff;border-color:var(--rec);animation:pulse .5s infinite alternate}
+.lane.rec.has .lr{background:#ff8a3d;border-color:#ff8a3d;box-shadow:0 0 14px #ff8a3d}
+.lane.rec .lname{box-shadow:0 0 0 2px var(--rec)}
+.lane.rec.has .lname{box-shadow:0 0 0 2px #ff8a3d}
+.lane.open .ltl{border-style:dashed;border-color:var(--rec)}
 .ltl{position:relative;border-radius:6px;background:color-mix(in srgb,var(--c) 7%,var(--stage));border:1px solid color-mix(in srgb,var(--c) 18%,transparent);overflow:hidden}
 .ltl .bar{position:absolute;top:0;bottom:0;width:1px;background:rgba(255,255,255,.07)}
 .ltl .ev{position:absolute;top:3px;bottom:3px;border-radius:3px;background:var(--c);min-width:3px;opacity:.9;box-shadow:0 0 6px color-mix(in srgb,var(--c) 60%,transparent)}
@@ -113,6 +120,9 @@ button:focus-visible,[role=button]:focus-visible,select:focus-visible{outline:2p
 .fx{display:flex;flex-direction:column;gap:5px;min-height:0}
 .recbtn{height:40px;flex:none;border-radius:10px;background:var(--panel);border:1px solid var(--line);font-family:var(--display);font-weight:800;font-size:13px;letter-spacing:.08em;
   display:flex;align-items:center;justify-content:center;gap:8px}
+.recbtn span{color:var(--muted);font-size:10px;letter-spacing:.1em}
+.recbtn.on span{color:#fff}
+.recbtn.dub{background:#ff8a3d;border-color:#ff8a3d;color:#fff}
 .recbtn i{width:12px;height:12px;border-radius:50%;background:var(--rec);box-shadow:0 0 10px var(--rec)}
 .recbtn.on{background:var(--rec);color:#fff;border-color:var(--rec);animation:pulse .5s infinite alternate}
 .recbtn.on i{background:#fff;box-shadow:none}
@@ -127,7 +137,7 @@ button:focus-visible,[role=button]:focus-visible,select:focus-visible{outline:2p
   background:var(--text);box-shadow:0 0 18px var(--c-lead),0 0 2px #fff;transition:left .25s,top .25s}
 .xy.live .dot{transition:none;background:var(--c-lead)}
 .perf{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;height:40px;flex:none}
-.pb{min-width:0;border-radius:9px;background:var(--panel);border:1px solid var(--line);font-family:var(--display);font-weight:800;font-size:9px;letter-spacing:0;touch-action:none;line-height:1.1;padding:0 2px}
+.pb{min-width:0;border-radius:9px;background:var(--panel);border:1px solid var(--line);font-family:var(--display);font-weight:800;font-size:8.5px;letter-spacing:-.02em;touch-action:none;line-height:1.1;padding:0 2px}
 .pb.on{background:var(--text);color:var(--ink);box-shadow:0 0 18px rgba(255,255,255,.35)}
 .pb.build.on{background:var(--c-bass);box-shadow:0 0 18px var(--c-bass)}
 .pb.tape.on{background:var(--c-pad);box-shadow:0 0 18px var(--c-pad)}
@@ -138,6 +148,13 @@ button:focus-visible,[role=button]:focus-visible,select:focus-visible{outline:2p
 .gate h1{font-family:var(--display);font-weight:800;font-size:clamp(40px,9vw,72px);line-height:.95;letter-spacing:-.04em;text-wrap:balance}
 .gate h1 span{display:block;background:linear-gradient(90deg,var(--c-drums),var(--c-bass),var(--c-keys),var(--c-lead),var(--c-pad));-webkit-background-clip:text;background-clip:text;color:transparent}
 .gate p{color:var(--muted);font-size:13px;max-width:34ch;text-wrap:balance}
+.gate .alt{display:flex;gap:16px}
+.gate .alt button{font-size:11px;font-weight:800;letter-spacing:.08em;color:var(--muted);text-decoration:underline;text-underline-offset:3px;padding:4px}
+.coach{position:absolute;left:50%;bottom:52px;transform:translateX(-50%);z-index:12;display:flex;align-items:center;gap:14px;padding:10px 14px;border-radius:14px;background:var(--text);color:var(--ink);box-shadow:0 10px 40px rgba(0,0,0,.5);max-width:calc(100% - 32px)}
+.coach div{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:700;line-height:1.25;white-space:nowrap}
+.coach b{font-family:var(--display);font-size:16px;color:var(--rec);flex:none}
+.coach .lr{width:20px;height:20px;flex:none;color:#fff;background:var(--rec);border:0;font-size:10px}
+.coach button.ok{height:30px;padding:0 12px;border-radius:999px;background:var(--ink);color:var(--text);font-weight:800;font-size:11px;letter-spacing:.08em;flex:none}
 .gate .cta{margin-top:6px;height:46px;padding:0 26px;border-radius:999px;background:var(--text);color:var(--ink);font-family:var(--display);font-weight:800;font-size:14px;letter-spacing:.1em;
   box-shadow:0 0 30px rgba(255,255,255,.25);animation:breathe 1.6s ease-in-out infinite}
 @keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
@@ -157,7 +174,7 @@ button:focus-visible,[role=button]:focus-visible,select:focus-visible{outline:2p
 
 @media (max-width:720px){.brand{display:none}}
 @media (max-height:360px){
-  .lanes{grid-auto-rows:19px}.top{height:34px}.tbtn,.bpm,.seg,.sel{height:30px}.recbtn{height:34px}.perf{height:34px}
+  .lanes{grid-auto-rows:20px}.top{height:34px}.tbtn,.bpm,.seg,.sel{height:30px}.recbtn{height:34px}.perf{height:34px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -196,7 +213,7 @@ button:focus-visible,[role=button]:focus-visible,select:focus-visible{outline:2p
       <div class="pads drums" id="pads"></div>
     </div>
     <aside class="fx">
-      <button class="recbtn" id="rec"><i></i>REC</button>
+      <button class="recbtn" id="rec"><i></i>REC <span id="recLane">DRUMS</span></button>
       <div class="xy" id="xy" role="slider" aria-label="Filter and echo pad" aria-valuenow="0" tabindex="0">
         <div class="grid"></div>
         <span class="lbl lx">&#9664; DARK</span><span class="lbl rx">THIN &#9654;</span><span class="lbl ty">ECHO &#9650;</span>
@@ -210,13 +227,20 @@ button:focus-visible,[role=button]:focus-visible,select:focus-visible{outline:2p
     </aside>
   </section>
 
+  <div class="coach hidden" id="coach">
+    <div><b>1</b>Pick a lane,<br>play its pads</div>
+    <div><b>2</b><span class="lr">&#9679;</span>Tap to record,<br>tap again to loop</div>
+    <div><b>3</b>Switch lanes,<br>stack the groove</div>
+    <button class="ok" id="coachOk">GOT IT</button>
+  </div>
   <div class="toast" id="toast"></div>
   <div class="drop" id="drop"></div>
 
   <div class="gate" id="gate">
     <h1>LOOP<span>DECK</span></h1>
-    <p>Tap pads, hit REC, stack a groove. Five loop lanes, synths, drums and performance FX in your hands.</p>
-    <button class="cta" id="power">TAP TO POWER ON</button>
+    <p>Play a part, tap the lane's &#9679; to loop it, stack the next one on top. Your first loop sets the length.</p>
+    <button class="cta" id="power">JAM THE DEMO</button>
+    <div class="alt"><button id="powerFresh">START FROM SCRATCH</button><button id="powerDemo" class="hidden">LOAD THE DEMO</button></div>
     <div class="hint"><span>HEADPHONES</span><span>&middot;</span><span>LANDSCAPE</span><span>&middot;</span><span>SOUND UP</span></div>
   </div>
 
@@ -276,11 +300,11 @@ const PRESETS={
 };
 
 /* ===================== state ===================== */
-const S={inst:'drums',rec:false,quant:true,click:false,root:0,scale:'minor',shift:{bass:0,keys:0,lead:0,pad:0}};
-const T={playing:false,bpm:96,bars:4,rate:1,posRef:0,timeRef:0,schedBeat:0,tape:false,timer:null,lastTick:0};
+const S={inst:'drums',recLane:null,isDemo:false,quant:true,click:false,root:0,scale:'minor',shift:{bass:0,keys:0,lead:0,pad:0}};
+const T={playing:false,bpm:96,bars:4,open:false,openBeats:4,rate:1,posRef:0,timeRef:0,schedBeat:0,tape:false,timer:null,lastTick:0};
 const LANES={};ORDER.forEach(id=>LANES[id]={events:[],mute:false});
 const UNDO=[];
-const loopBeats=()=>T.bars*4;
+const loopBeats=()=>T.open?T.openBeats:T.bars*4;
 const bps=()=>T.bpm/60*T.rate;
 const beatAt=t=>T.posRef+(t-T.timeRef)*bps();
 const timeOf=b=>T.timeRef+(b-T.posRef)/bps();
@@ -405,9 +429,9 @@ function startTransport(){
   $('#play').classList.add('on');$('#play').innerHTML='&#9632;';$('#head').classList.add('on');
 }
 function stopTransport(){
+  if(S.recLane)setRec(null);T.open=false;
   T.playing=false;T.tape=false;clearInterval(T.timer);T.timer=null;T.rate=1;
   if(A){A.pitchBus.offset.cancelScheduledValues(ctx.currentTime);A.pitchBus.offset.setTargetAtTime(0,ctx.currentTime+.05,.01);A.master.gain.setTargetAtTime(.9,ctx.currentTime+.1,.03);}
-  if(S.rec)setRec(false);
   $('#play').classList.remove('on');$('#play').innerHTML='&#9654;';$('#head').classList.remove('on');$('#tape').classList.remove('on');
 }
 function tick(){
@@ -419,7 +443,7 @@ function tick(){
   T.lastTick=now;
   const L=loopBeats();const a=T.schedBeat,b=beatAt(now+LOOK);
   if(b<=a)return;
-  for(const id of ORDER){const lane=LANES[id];if(lane.mute)continue;
+  if(!T.open)for(const id of ORDER){const lane=LANES[id];if(lane.mute)continue;
     for(const ev of lane.events){const e=((ev.t%L)+L)%L;let cand=e+Math.ceil((a-e)/L)*L;
       while(cand<b){const tm=timeOf(cand);if(!(ev.lt!==undefined&&Math.abs(tm-ev.lt)<.2))fire(ev,tm);cand+=L;}}}
   if(S.click)for(let bt=Math.ceil(a);bt<b;bt++)clickTick(timeOf(bt),((bt%L)+L)%L===0);
@@ -432,11 +456,34 @@ function fire(ev,t){
 
 /* ===================== looper ===================== */
 function snapshot(){UNDO.push(JSON.stringify(ORDER.map(id=>LANES[id].events)));if(UNDO.length>30)UNDO.shift();}
-function undo(){if(!UNDO.length){toast('Nothing to undo');return;}const ev=JSON.parse(UNDO.pop());ORDER.forEach((id,i)=>LANES[id].events=ev[i]);renderLanes();save();toast('Undone');}
-function setRec(on){S.rec=on;$('#rec').classList.toggle('on',on);$$('.lane').forEach(l=>l.classList.toggle('rec',on&&l.dataset.inst===S.inst));
-  if(on){snapshot();if(!T.playing)startTransport();toast('Recording '+INST[S.inst].name);}}
-function clearLane(id){snapshot();LANES[id].events=[];renderLanes();save();toast(INST[id].name+' cleared');}
-function clearAll(){snapshot();ORDER.forEach(id=>LANES[id].events=[]);renderLanes();save();toast('All lanes cleared');}
+function undo(){if(!UNDO.length){toast('Nothing to undo');return;}if(S.recLane)setRec(null);const ev=JSON.parse(UNDO.pop());ORDER.forEach((id,i)=>LANES[id].events=ev[i]);updateRecUI();renderLanes();save();toast('Last take removed');}
+function setRec(id){
+  if(id===S.recLane){updateRecUI();return;}
+  if(S.recLane){const prev=S.recLane;S.recLane=null;
+    if(T.open){if(LANES[prev].events.length)closeLoop();else T.open=false;}
+    else toast(INST[prev].name+' loop playing');}
+  if(id){
+    if(S.inst!==id)selectInst(id);
+    S.recLane=id;snapshot();S.isDemo=false;
+    const empty=ORDER.every(k=>!LANES[k].events.length);
+    if(empty){T.open=true;T.openBeats=4;if(T.playing){const now=ctx.currentTime;T.posRef=0;T.timeRef=now+.02;T.schedBeat=0;}}
+    if(!T.playing)startTransport();
+    toast(T.open?'Recording. Tap \u25cf again to set the loop length':(LANES[id].events.length?'Overdubbing '+INST[id].name:'Recording '+INST[id].name));
+    hideCoach();}
+  updateRecUI();renderLanes();save();
+}
+function closeLoop(){const pos=beatAt(ctx.currentTime);const bars=Math.max(1,Math.min(8,Math.round(pos/4)));T.open=false;T.bars=bars;syncTop();
+  toast('Loop set: '+bars+(bars>1?' bars':' bar')+'. Pick another lane and stack');}
+function updateRecUI(){
+  $$('.lane').forEach(l=>{const id=l.dataset.inst;l.classList.toggle('rec',S.recLane===id);l.classList.toggle('has',LANES[id].events.length>0);l.classList.toggle('open',T.open&&S.recLane===id);
+    l.querySelector('.lr').innerHTML=S.recLane===id?'\u25a0':(LANES[id].events.length?'\u25b6':'\u25cf');});
+  const b=$('#rec');b.classList.toggle('on',S.recLane===S.inst);b.classList.toggle('dub',S.recLane===S.inst&&LANES[S.inst].events.length>0);
+  $('#recLane').textContent=INST[S.inst].name;
+}
+function hideCoach(){$('#coach').classList.add('hidden');try{localStorage.setItem('loopdeck.coached','1');}catch(e){}}
+function showCoach(){let seen=false;try{seen=!!localStorage.getItem('loopdeck.coached');}catch(e){}if(!seen)$('#coach').classList.remove('hidden');}
+function clearLane(id){if(S.recLane===id)setRec(null);snapshot();LANES[id].events=[];S.isDemo=false;updateRecUI();renderLanes();save();toast(INST[id].name+' cleared');}
+function clearAll(){if(S.recLane)setRec(null);snapshot();ORDER.forEach(id=>LANES[id].events=[]);S.isDemo=false;updateRecUI();renderLanes();save();toast('Cleared. Tap \u25cf on a lane to record a fresh loop');}
 
 /* ===================== pads ===================== */
 let PADS=[];
@@ -487,7 +534,7 @@ function padDown(pid,el,x,y){
   active.set(pid,a);
 }
 function recordEvent(a,p,inst,now){
-  if(!(S.rec&&T.playing))return;const L=loopBeats();const bNow=beatAt(now);const q=S.quant?Math.round(bNow*4)/4:bNow;
+  if(!(S.recLane===inst.id&&T.playing))return;const L=loopBeats();const bNow=beatAt(now);const q=S.quant?Math.round(bNow*4)/4:bNow;
   const ev={t:((q%L)+L)%L,inst:inst.id,type:p.type,v:1,pad:p.key,lt:now,d:.25};if(p.type==='drum')ev.k=p.k;else ev.notes=p.notes;
   LANES[inst.id].events.push(ev);a.ev=ev;a.bOn=bNow;renderLane(inst.id);
 }
@@ -505,7 +552,7 @@ function padUp(pid){
   if(a.voice)a.voice.release(now);
   const lm=liveMono[a.inst];if(lm&&lm.pid===pid)liveMono[a.inst]=null;
   finishRec(a,now);
-  if(a.ev)save();else if(S.rec)save();
+  if(S.recLane)save();
 }
 function bindPads(){
   const el=$('#pads');
@@ -520,20 +567,21 @@ function bindPads(){
 function buildLanes(){
   const root=$('#lanes');$$('.lane',root).forEach(n=>n.remove());
   ORDER.forEach(id=>{const inst=INST[id];const w=document.createElement('div');w.className='lane'+(id===S.inst?' cur':'');w.dataset.inst=id;w.style.setProperty('--c','var('+inst.css+')');
-    w.innerHTML='<button class="lname">'+inst.name+'</button><div class="ltl"></div><button class="lb m" aria-label="Mute '+inst.name+'">M</button><button class="lb x" aria-label="Clear '+inst.name+'">&times;</button>';
+    w.innerHTML='<button class="lr" aria-label="Record '+inst.name+'">&#9679;</button><button class="lname">'+inst.name+'</button><div class="ltl"></div><button class="lb m" aria-label="Mute '+inst.name+'">M</button><button class="lb x" aria-label="Clear '+inst.name+'">&times;</button>';
     root.appendChild(w);
     w.querySelector('.lname').addEventListener('click',()=>selectInst(id));
+    w.querySelector('.lr').addEventListener('click',()=>{if(!A)return;setRec(S.recLane===id?null:id);});
     w.querySelector('.m').addEventListener('click',()=>{LANES[id].mute=!LANES[id].mute;w.classList.toggle('mute',LANES[id].mute);save();});
     w.querySelector('.x').addEventListener('click',()=>clearLane(id));});
-  renderLanes();
+  renderLanes();updateRecUI();
 }
 function renderLane(id){const w=$('.lane[data-inst="'+id+'"]');if(!w)return;const tl=w.querySelector('.ltl');const L=loopBeats();let h='';
-  for(let b=1;b<T.bars;b++)h+='<div class="bar" style="left:'+(b/T.bars*100)+'%"></div>';
+  const nb=L/4;for(let b=1;b<nb;b++)h+='<div class="bar" style="left:'+(b/nb*100)+'%"></div>';
   for(const ev of LANES[id].events){const t=((ev.t%L)+L)%L;const wdt=ev.type==='drum'?.6:Math.min(L-t,ev.d||.25);h+='<div class="ev'+(ev.type==='drum'?' hit':'')+'" style="left:'+(t/L*100)+'%;width:'+(wdt/L*100)+'%"></div>';}
   tl.innerHTML=h;w.classList.toggle('mute',LANES[id].mute);}
 function renderLanes(){ORDER.forEach(renderLane);}
-function selectInst(id){S.inst=id;$$('.tab').forEach(t=>t.classList.toggle('on',t.dataset.inst===id));$$('.lane').forEach(l=>{l.classList.toggle('cur',l.dataset.inst===id);l.classList.toggle('rec',S.rec&&l.dataset.inst===id);});
-  [...active.keys()].forEach(padUp);buildPads();}
+function selectInst(id){if(S.recLane&&S.recLane!==id)setRec(null);S.inst=id;$$('.tab').forEach(t=>t.classList.toggle('on',t.dataset.inst===id));$$('.lane').forEach(l=>l.classList.toggle('cur',l.dataset.inst===id));
+  [...active.keys()].forEach(padUp);buildPads();updateRecUI();}
 function buildTabs(){const el=$('#tabs');el.innerHTML='';ORDER.forEach(id=>{const inst=INST[id];const b=document.createElement('button');b.className='tab'+(id===S.inst?' on':'');b.dataset.inst=id;b.style.setProperty('--c','var('+inst.css+')');
   b.innerHTML='<i></i><b>'+inst.name+'</b>';b.addEventListener('click',()=>selectInst(id));el.appendChild(b);});}
 
@@ -578,6 +626,7 @@ function frame(ts){
   requestAnimationFrame(frame);const dt=Math.min(.05,(ts-lastFrame)/1000||.016);lastFrame=ts;
   g2.clearRect(0,0,W,H);
   const now=A?ctx.currentTime:0;
+  if(T.open&&T.playing){const nb=Math.max(4,Math.ceil((beatAt(now)+.01)/4)*4);if(nb!==T.openBeats){T.openBeats=nb;renderLane(S.recLane);}}
   // fire pending visual hits
   while(vizQ.length&&vizQ[0].t<=now+.005){const q=vizQ.shift();if(now-q.t>.3)continue;const lane=$('.lane[data-inst="'+q.inst+'"]');if(lane){lane.classList.add('flash');laneFlash[q.inst]=now+.1;}
     if(q.inst===S.inst){const p=PADS.find(x=>x.key===q.pad);if(p){p.el.classList.add('lit');setTimeout(()=>p.el.classList.remove('lit'),110);spawn(p.el,INST[q.inst].css,4);}}}
@@ -616,12 +665,12 @@ function loadDemo(){
   ch(8,Fm7,.4);ch(9.5,Fm7,.3);ch(10.5,Fm7,1);ch(12,Fm7,.4);ch(13.5,Ab,.3);ch(14.5,Gm7,1.3);
   pad.push({t:0,inst:'pad',type:'note',notes:[48,55,60,63],d:7.6,v:.9,pad:'c48.55.60.63'},{t:8,inst:'pad',type:'note',notes:[53,56,60,63],d:7.6,v:.9,pad:'c53.56.60.63'});
   LANES.drums.events=d;LANES.bass.events=bass;LANES.keys.events=keys;LANES.lead.events=[];LANES.pad.events=pad;
-  ORDER.forEach(id=>LANES[id].mute=false);T.bpm=96;T.bars=4;S.root=0;S.scale='minor';
+  ORDER.forEach(id=>LANES[id].mute=false);T.bpm=96;T.bars=4;S.root=0;S.scale='minor';S.isDemo=true;
 }
 
 /* ===================== persistence ===================== */
-function serialize(){return {v:1,bpm:T.bpm,bars:T.bars,root:S.root,scale:S.scale,quant:S.quant,click:S.click,shift:S.shift,lanes:ORDER.map(id=>({events:LANES[id].events.map(e=>{const c={...e};delete c.lt;return c;}),mute:LANES[id].mute}))};}
-function restore(d){if(!d||!d.lanes)return false;try{T.bpm=d.bpm||96;T.bars=d.bars||4;S.root=d.root||0;S.scale=SCALES[d.scale]?d.scale:'minor';S.quant=d.quant!==false;S.click=!!d.click;if(d.shift)S.shift=d.shift;
+function serialize(){return {v:1,demo:S.isDemo,bpm:T.bpm,bars:T.bars,root:S.root,scale:S.scale,quant:S.quant,click:S.click,shift:S.shift,lanes:ORDER.map(id=>({events:LANES[id].events.map(e=>{const c={...e};delete c.lt;return c;}),mute:LANES[id].mute}))};}
+function restore(d){if(!d||!d.lanes)return false;try{T.bpm=d.bpm||96;T.bars=d.bars||4;S.root=d.root||0;S.scale=SCALES[d.scale]?d.scale:'minor';S.quant=d.quant!==false;S.click=!!d.click;S.isDemo=!!d.demo;if(d.shift)S.shift=d.shift;
   ORDER.forEach((id,i)=>{LANES[id].events=(d.lanes[i]&&d.lanes[i].events)||[];LANES[id].mute=!!(d.lanes[i]&&d.lanes[i].mute);});return true;}catch(e){return false;}}
 function save(){try{localStorage.setItem('loopdeck.v1',JSON.stringify(serialize()));}catch(e){}}
 function load(){try{const s=localStorage.getItem('loopdeck.v1');return s?JSON.parse(s):null;}catch(e){return null;}}
@@ -653,7 +702,8 @@ function wire(){
     if(req)try{Promise.resolve(req.call(el)).catch(()=>toast('Full screen not allowed here'));}catch(e){toast('Full screen not allowed here');}else toast('Full screen not available');});
   $('#octDown').addEventListener('click',()=>{const id=S.inst;if(INST[id].kind==='drums')return;S.shift[id]=Math.max(-2,S.shift[id]-1);buildPads();save();});
   $('#octUp').addEventListener('click',()=>{const id=S.inst;if(INST[id].kind==='drums')return;S.shift[id]=Math.min(2,S.shift[id]+1);buildPads();save();});
-  $('#rec').addEventListener('click',()=>{if(!A)return;setRec(!S.rec);});
+  $('#rec').addEventListener('click',()=>{if(!A)return;setRec(S.recLane===S.inst?null:S.inst);});
+  $('#coachOk').addEventListener('click',hideCoach);
   hold($('#stutter'),()=>stutter(true),()=>stutter(false));
   hold($('#build'),()=>build(true),()=>build(false));
   $('#tape').addEventListener('click',tapeStop);
@@ -661,10 +711,13 @@ function wire(){
   window.addEventListener('resize',()=>{sizeCanvas();checkRotate();});
   if(window.visualViewport)window.visualViewport.addEventListener('resize',sizeCanvas);
   $('#rotateAnyway').addEventListener('click',()=>{S.rotateOk=true;$('#rotate').classList.add('hidden');});
-  const power=()=>{if(A)return;buildAudio();ctx.resume().then(()=>{$('#gate').classList.add('hidden');sizeCanvas();startTransport();toast('Powered on. Tap pads, hit REC.');});};
-  $('#power').addEventListener('click',power);$('#gate').addEventListener('click',power);
+  const power=mode=>{if(A)return;buildAudio();ctx.resume().then(()=>{$('#gate').classList.add('hidden');sizeCanvas();
+    if(mode==='fresh'){ORDER.forEach(id=>LANES[id].events=[]);S.isDemo=false;UNDO.length=0;updateRecUI();renderLanes();save();selectInst('drums');toast('Play some pads, then tap \u25cf on the lane to loop it');}
+    else{if(mode==='demo'||ORDER.every(id=>!LANES[id].events.length)){loadDemo();syncTop();buildPads();renderLanes();updateRecUI();save();}startTransport();toast('Tap pads over the groove. Tap a lane\u2019s \u25cf to add your own layer');}
+    showCoach();});};
+  $('#power').addEventListener('click',()=>power('go'));$('#powerFresh').addEventListener('click',()=>power('fresh'));$('#powerDemo').addEventListener('click',()=>power('demo'));
   document.addEventListener('visibilitychange',()=>{if(document.hidden){[...active.keys()].forEach(padUp);stutter(false);}});
-  document.addEventListener('keydown',e=>{if(e.code==='Space'&&A){e.preventDefault();T.playing?stopTransport():startTransport();}if(e.key==='r'&&A)setRec(!S.rec);});
+  document.addEventListener('keydown',e=>{if(e.code==='Space'&&A){e.preventDefault();T.playing?stopTransport():startTransport();}if(e.key==='r'&&A)setRec(S.recLane===S.inst?null:S.inst);});
 }
 function checkRotate(){const portrait=window.innerHeight>window.innerWidth&&window.innerWidth<700;$('#rotate').classList.toggle('hidden',!portrait||S.rotateOk);}
 function start(hot){
@@ -672,6 +725,7 @@ function start(hot){
   const saved=(hot&&hot.lanes)?hot:load();
   if(!restore(saved))loadDemo();
   if(ORDER.every(id=>!LANES[id].events.length))loadDemo();
+  if(!S.isDemo){$('#power').textContent='CONTINUE MY JAM';$('#powerDemo').classList.remove('hidden');}
   syncTop();buildTabs();buildLanes();buildPads();sizeCanvas();checkRotate();
   requestAnimationFrame(frame);
   if(window.claude&&window.claude.hot&&window.claude.hot.snapshot)window.claude.hot.snapshot(()=>serialize());
