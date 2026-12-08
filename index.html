@@ -36,6 +36,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .beats{position:absolute;left:8px;top:5px;display:flex;gap:4px;pointer-events:none}
 .beats i{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.18)}
 .beats i.on{background:#fff;box-shadow:0 0 8px #fff}
+.bars{position:absolute;right:8px;top:5px;display:flex;gap:4px;pointer-events:none}
+.bars i{width:6px;height:6px;border-radius:1px;background:rgba(200,255,87,.16)}
+.bars i.on{background:#c8ff57;box-shadow:0 0 8px #c8ff57}
+.bars i.one{width:10px}
 .seg{display:inline-flex;border-radius:11px;overflow:hidden;border:1px solid var(--line);background:var(--panel)}
 .seg button{padding:0 10px;font-family:var(--display);font-weight:800;font-size:11px;color:var(--muted);border-right:1px solid var(--line)}
 .seg button:last-child{border-right:0}.seg button.on{background:var(--panel2);color:var(--text)}
@@ -54,6 +58,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .pad .name{position:absolute;left:0;right:0;top:50%;transform:translateY(-62%);text-align:center;font-family:var(--display);font-weight:800;font-size:19px;letter-spacing:-.02em;color:var(--c);pointer-events:none;text-shadow:0 2px 12px rgba(0,0,0,.5)}
 .pad .val{position:absolute;left:0;right:0;top:50%;transform:translateY(60%);text-align:center;font-size:10px;letter-spacing:.12em;font-weight:800;color:var(--muted);pointer-events:none;white-space:nowrap}
 .pad.on .val{color:var(--text)}
+.pad.arm{border-color:var(--c);animation:armp .36s ease-in-out infinite alternate}
+@keyframes armp{from{box-shadow:0 0 10px color-mix(in srgb,var(--c) 30%,transparent)}to{box-shadow:0 0 30px color-mix(in srgb,var(--c) 75%,transparent)}}
 .pad .lbl{position:absolute;font-size:7.5px;letter-spacing:.12em;font-weight:800;color:var(--muted);pointer-events:none;white-space:nowrap;opacity:.9}
 .pad .l{left:8px;bottom:8px}.pad .r{right:8px;bottom:8px}.pad .t{top:7px;left:50%;transform:translateX(-50%)}.pad .b{bottom:8px;left:50%;transform:translateX(-50%)}
 .pad .dot{position:absolute;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:radial-gradient(circle,#fff 0 18%,var(--c) 20% 45%,transparent 70%);opacity:0;pointer-events:none;filter:drop-shadow(0 0 14px var(--c))}
@@ -93,7 +99,7 @@ body.dropping .grid{outline:2px dashed var(--acc);outline-offset:-4px;border-rad
     <div class="brand">WARP</div>
     <button class="tb" id="imp">IMPORT</button>
     <button class="tb play" id="play" aria-label="Play or stop">&#9654;</button>
-    <div class="wavewrap" id="wavewrap"><canvas id="wave"></canvas><div class="empty" id="waveEmpty">IMPORT A TRACK TO BEGIN</div><div class="beats" id="beats"><i></i><i></i><i></i><i></i></div></div>
+    <div class="wavewrap" id="wavewrap"><canvas id="wave"></canvas><div class="empty" id="waveEmpty">IMPORT A TRACK TO BEGIN</div><div class="beats" id="beats"><i></i><i></i><i></i><i></i></div><div class="bars" id="bars" title="bar in the phrase"><i class="one"></i><i></i><i></i><i></i></div></div>
     <button class="tb" id="loop">LOOP</button>
     <span class="seg" id="loopLen"><button data-b="1">1</button><button data-b="2">2</button><button data-b="4" class="on">4</button></span>
     <div class="speed" id="speed" role="slider" aria-label="Speed"><div class="bar"></div><b id="speedVal">1.00&times;</b><small>SPEED &middot; DRAG</small></div>
@@ -222,7 +228,7 @@ function applyLofi(){if(!A)return;const now=ctx.currentTime,on=PREF.lofi;A.lofiL
   A.wowG.gain.setTargetAtTime(on&&PREF.wobble?9:0,now,.3);A.flutG.gain.setTargetAtTime(on&&PREF.wobble?2.5:0,now,.3);$('#lofi').classList.toggle('on',on);$('#wobble').classList.toggle('on',PREF.wobble);}
 
 /* ===================== transport: a beat grid the track and every pad lock to ===================== */
-const T={playing:false,bpm:120,rate:1,hold:null,posRef:0,timeRef:0,timer:null,lastTick:0};
+const T={playing:false,bpm:120,rate:1,hold:null,relK:4,posRef:0,timeRef:0,timer:null,lastTick:0};
 const LOOK=.12;
 const bps=()=>T.bpm/60*T.rate;const beatAt=t=>T.posRef+(t-T.timeRef)*bps();const timeOf=b=>T.timeRef+(b-T.posRef)/bps();
 const spb=()=>60/SMP.bpm;   // seconds per beat inside the sample
@@ -232,7 +238,7 @@ function stopTransport(){T.playing=false;clearInterval(T.timer);T.timer=null;}
 function tick(){
   if(!T.playing||!A)return;const now=ctx.currentTime;
   const target=T.hold===null?PREF.speed:T.hold;
-  if(T.rate!==target){const dt=now-T.lastTick;const pos=beatAt(now);T.posRef=pos;T.timeRef=now;T.rate+=(target-T.rate)*Math.min(1,dt*(T.hold===null?4:22));if(Math.abs(T.rate-target)<.002)T.rate=target;T.rate=Math.max(.02,T.rate);
+  if(T.rate!==target){const dt=now-T.lastTick;const pos=beatAt(now);T.posRef=pos;T.timeRef=now;T.rate+=(target-T.rate)*Math.min(1,dt*(T.hold===null?T.relK:22));if(Math.abs(T.rate-target)<.002)T.rate=target;T.rate=Math.max(.02,T.rate);
     A.pitchBus.offset.setTargetAtTime(1200*Math.log2(T.rate),now,.03);}
   T.lastTick=now;
   trackTick(now);
@@ -251,7 +257,11 @@ function trackStart(fromSec){if(!A||!SMP.buf||TRK.on)return;if(!T.playing){setBp
 function trackStop(){if(!TRK.on&&!TRK.src)return;const s=TRK.src;if(s&&A){TRK.cue=trackPosAt(ctx.currentTime);try{s.stop(ctx.currentTime+.02);}catch(e){}}TRK.src=null;TRK.on=false;trackUI();}
 function trackCue(sec){if(!A)return;sec=clamp(sec,0,SMP.dur-.05);if(!TRK.on){TRK.cue=sec;return;}const now=ctx.currentTime,nb=Math.ceil(beatAt(now)+.03),tb=timeOf(nb);const old=TRK.src;TRK.src=trackSrc(sec,nb);TRK.b0=nb;TRK.cue=sec;if(old)try{old.stop(tb);}catch(e){}}
 function trackRecue(){if(!TRK.on||!A)return;const now=ctx.currentTime,nb=Math.ceil(beatAt(now)+.03),tb=timeOf(nb);const pos=trackPosAt(tb);const old=TRK.src;TRK.src=trackSrc(pos,nb);TRK.b0=nb;TRK.cue=pos;try{old.stop(tb);}catch(e){}}
-function trackDuck(on){if(!A)return;const now=ctx.currentTime;holdAt(A.live.gain,now);A.live.gain.setTargetAtTime(on?0:1,now,on?.005:.012);}
+function trackDuck(on,t){if(!A)return;const now=t||ctx.currentTime;holdAt(A.live.gain,now);A.live.gain.setTargetAtTime(on?0:1,now,on?.005:.012);}
+// where the next beat lands, or the bar line if it is close: a DJ lets go on the one
+function landTime(now){const pos=trackPosAt(now),bi=(pos-SMP.beat0)/spb();const toBeat=Math.ceil(bi-1e-4)-bi,toBar=Math.ceil(bi/4-1e-4)*4-bi;return timeOf(beatAt(now)+(toBar<=1.5?toBar:toBeat));}
+// how long to ease out: a flick snaps, a long hold sweeps back over up to two beats
+function relTime(held){return clamp((held-.25)*.45,.03,2*60/(T.bpm*T.rate));}
 function trackTick(now){if(!TRK.on||!TRK.src||!LP.on)return;const bEnd=TRK.b0+(LP.end-TRK.cue)/spb();const tb=timeOf(bEnd);
   if(tb<now+LOOK+.02&&!TRK.wrapAt){const old=TRK.src;TRK.wrapAt=tb;const s=trackSrc(LP.start,bEnd);TRK.src=s;TRK.b0=bEnd;TRK.cue=LP.start;try{old.stop(tb);}catch(e){}setTimeout(()=>{TRK.wrapAt=null;},(tb-now)*1000+40);}}
 function trackUI(){const b=$('#play');b.classList.toggle('on',TRK.on);b.innerHTML=TRK.on?'&#9632;':'&#9654;';}
@@ -336,7 +346,7 @@ const PADS=[
   {id:'speed',name:'SPEED',c:'#ffd166',l:'STOP',r:'FAST',b:'STEADY',t:'WOBBLE'},
 ];
 const REPLAY={roll:1,scratch:1,rev:1};   // these take over from the track (slip): one at a time
-const FX={held:new Map(),rep:null};
+const FX={held:new Map(),t0:new Map(),rep:null,pend:null};   // pend: a roll or reverse whose release is waiting for the beat
 const ECHO={frac:.75};
 function fmt(id,x,y){switch(id){
   case 'roll':{const k=rollK(x);const len=60/(T.bpm*T.rate)/Math.pow(2,k);return (Number.isInteger(k)&&k<=4?'1/'+(4<<k):len>.05?Math.round(len*1000)+' MS':Math.round(1/len)+' HZ')+(y<.12?'':' · +'+Math.round(rollSemis(y))+' ST');}
@@ -358,12 +368,13 @@ const flangeMs=x=>.0003*Math.pow(40,x);const flangeFb=y=>.3+y*.62;
 const echoFrac=x=>Math.pow(2,-4+x*3);const echoFb=y=>.25+y*.7;             // 1/16 → 1/2 beat, continuous; the glide is the dub smear
 
 /* ---- replay machinery: roll, scratch, reverse take over from the track, which keeps running underneath (slip) ---- */
-function stopRep(t){const R=FX.rep;if(!R)return;FX.rep=null;R.stop(t);setTimeout(()=>{try{R.gain.disconnect();}catch(e){}},1200);if(![...FX.held.values()].some(id=>REPLAY[id]))trackDuck(false);}
+function stopRep(t){const R=FX.rep;if(!R)return;FX.rep=null;R.stop(t);const ahead=Math.max(0,t-ctx.currentTime);setTimeout(()=>{try{R.gain.disconnect();}catch(e){}},1200+ahead*1000);if(![...FX.held.values()].some(id=>REPLAY[id]))trackDuck(false,t);}
+function clearPend(){const P=FX.pend;if(!P)return;FX.pend=null;clearTimeout(P.timer);$$('.pad.arm').forEach(d=>d.classList.remove('arm'));}
 function mkRep(kind){const R={kind,src:null,srcG:null,timer:null,iv:null,gain:ctx.createGain()};R.gain.connect(A.fxBus);
   R.stop=t=>{clearTimeout(R.timer);clearInterval(R.iv);holdAt(R.gain.gain,t);R.gain.gain.setTargetAtTime(0,t,.006);if(R.src)try{R.src.stop(t+.06);}catch(e){}};return R;}
 function swapSrc(R,s,ts){const g=ctx.createGain();g.connect(R.gain);s.connect(g);g.gain.setValueAtTime(0,ts);g.gain.linearRampToValueAtTime(1,ts+.004);const old=R.src,oldG=R.srcG;R.src=s;R.srcG=g;
   if(old){holdAt(oldG.gain,ts);oldG.gain.linearRampToValueAtTime(0,ts+.004);try{old.stop(ts+.02);}catch(e){}}}
-function startRep(kind,x,y){const now=ctx.currentTime;stopRep(now);const R=mkRep(kind);FX.rep=R;trackDuck(true);
+function startRep(kind,x,y){const now=ctx.currentTime;clearPend();stopRep(now);const R=mkRep(kind);FX.rep=R;trackDuck(true);
   if(kind==='roll'){const w=A.loopW;R.len=0;R.t0=0;if(!w){toast('Roll needs a newer browser');R.set=()=>{};}
     else{R.set=(x,y)=>{const k=rollK(x),beat=60/(T.bpm*T.rate),len=beat/Math.pow(2,k),t=ctx.currentTime;R.len=len;
         if(!R.t0){const div=Math.pow(2,-Math.min(3,Math.round(k)));const g0=Math.floor((beatAt(t)-.0005)/div)*div;R.t0=timeOf(g0-div);   // phase-locked: loop the division that just played, so the whole region is recorded
@@ -375,6 +386,7 @@ function startRep(kind,x,y){const now=ctx.currentTime;stopRep(now);const R=mkRep
         if(len&&![...FX.held.values()].includes('echo')){   // echo-out: the last repeat rings away into the beat
           A.delay.delayTime.cancelScheduledValues(t);A.delay.delayTime.setValueAtTime(Math.max(.04,len),t);A.dlyFb.gain.cancelScheduledValues(t);A.dlyFb.gain.setValueAtTime(.58,t);A.dlyFb.gain.setTargetAtTime(.3,t+1.5,.5);
           holdAt(A.throwG.gain,t);A.throwG.gain.setValueAtTime(.8,t);A.throwG.gain.setValueAtTime(.8,t+len);A.throwG.gain.linearRampToValueAtTime(0,t+len+.004);wait=(len+.05)*1000;}
+        wait+=Math.max(0,t-ctx.currentTime)*1000;
         setTimeout(()=>{if(!(FX.rep&&FX.rep.kind==='roll'))w.port.postMessage({on:0});},wait);};}}
   else if(kind==='rev'){R.rate=1;R.spin=null;
     R.go=()=>{const t=ctx.currentTime+.005;if(!REVBUF)REVBUF=reversed(SMP.buf);const pos=TRK.on?trackPosAt(t):TRK.cue;const s=pitched(ctx.createBufferSource());s.buffer=REVBUF;const base=R.rate*T.bpm/SMP.bpm;s.playbackRate.value=base;
@@ -405,27 +417,34 @@ const crushCurves={};function crushSet(x,y){const now=ctx.currentTime,c=crushOf(
   if(A.crush.curve!==crushCurves[bits])A.crush.curve=crushCurves[bits];A.drive.gain.setTargetAtTime(1+y*3,now,.02);}
 function filtSet(x,y){const now=ctx.currentTime;const lpF=x<.5?150*Math.pow(19000/150,x/.5):19000;const hpF=x>.5?20*Math.pow(4000/20,(x-.5)/.5):20;const q=.7+y*12;
   A.lp.frequency.setTargetAtTime(lpF,now,.02);A.hp.frequency.setTargetAtTime(hpF,now,.02);A.lp.Q.setTargetAtTime(x<.5?q:.7,now,.03);A.hp.Q.setTargetAtTime(x>.5?q:.7,now,.03);}
-function echoSet(x,y){const now=ctx.currentTime;ECHO.frac=echoFrac(x);A.delay.delayTime.cancelScheduledValues(now);A.delay.delayTime.setTargetAtTime(ECHO.frac*60/T.bpm,now,.12);A.dlyFb.gain.cancelScheduledValues(now);A.dlyFb.gain.setTargetAtTime(echoFb(y),now,.05);A.dlyIn.gain.setTargetAtTime(.9,now,.02);}
-function flangeSet(x,y){const now=ctx.currentTime;A.flDly.delayTime.setTargetAtTime(flangeMs(x),now,.05);A.flFb.gain.setTargetAtTime(flangeFb(y),now,.04);A.flWet.gain.setTargetAtTime(.75,now,.03);}
+function echoSet(x,y){const now=ctx.currentTime;ECHO.frac=echoFrac(x);A.delay.delayTime.cancelScheduledValues(now);A.delay.delayTime.setTargetAtTime(ECHO.frac*60/T.bpm,now,.12);A.dlyFb.gain.cancelScheduledValues(now);A.dlyFb.gain.setTargetAtTime(echoFb(y),now,.05);A.dlyIn.gain.setTargetAtTime(.35+y*.55,now,.03);}
+function flangeSet(x,y){const now=ctx.currentTime;A.flDly.delayTime.setTargetAtTime(flangeMs(x),now,.05);A.flFb.gain.setTargetAtTime(flangeFb(y),now,.04);A.flWet.gain.setTargetAtTime(.3+y*.5,now,.03);}
 function washSet(x,y){const now=ctx.currentTime;const a=x<.5?Math.cos(x/.5*Math.PI/2):0,b=x<.5?Math.sin(x/.5*Math.PI/2):Math.cos((x-.5)/.5*Math.PI/2),c=x<.5?0:Math.sin((x-.5)/.5*Math.PI/2);
   [a,b,c].forEach((g,i)=>A.rvs[i].gain.setTargetAtTime(g,now,.06));A.rvIn.gain.setTargetAtTime(Math.min(1,y*1.25),now,.04);A.gate.gain.setTargetAtTime(1-Math.max(0,y-.45)*1.45,now,.06);}   // drown: the dry sinks as the wash rises
 function pitchSet(x,y){const w=A.pitchW;if(!w)return;const now=ctx.currentTime;w.parameters.get('semis').setTargetAtTime(pitchSemis(x),now,.02);w.parameters.get('win').setTargetAtTime(.1-y*.07,now,.05);w.parameters.get('mix').setTargetAtTime(1,now,.015);}
-function padOn(id,x,y,pid){if(!A||!SMP.buf)return;if(ctx.state!=='running')ctx.resume();FX.held.set(pid,id);const now=ctx.currentTime;
+function padOn(id,x,y,pid){if(!A||!SMP.buf)return;if(ctx.state!=='running')ctx.resume();FX.held.set(pid,id);const now=ctx.currentTime;FX.t0.set(pid,now);
   if(REPLAY[id])startRep(id,x,y);else padSet(id,x,y);if(navigator.vibrate)try{navigator.vibrate(5);}catch(e){}}
 function padSet(id,x,y){if(!A)return;const now=ctx.currentTime;
   if(REPLAY[id]){if(FX.rep&&FX.rep.kind===id)FX.rep.set(x,y);return;}
   if(id==='filt')filtSet(x,y);else if(id==='echo')echoSet(x,y);else if(id==='crush')crushSet(x,y);else if(id==='flange')flangeSet(x,y);else if(id==='wash')washSet(x,y);else if(id==='pitch')pitchSet(x,y);
   else if(id==='speed'){T.hold=speedOf(x);A.wowG.gain.setTargetAtTime(y*40+(PREF.lofi&&PREF.wobble?9:0),now,.1);}}
-function padOff(pid){if(!A)return;const id=FX.held.get(pid);if(!id)return;FX.held.delete(pid);const now=ctx.currentTime;if([...FX.held.values()].includes(id))return;
-  if(REPLAY[id]){if(FX.rep&&FX.rep.kind===id)stopRep(now);return;}
-  if(id==='filt'){A.lp.frequency.setTargetAtTime(19000,now,.04);A.hp.frequency.setTargetAtTime(20,now,.04);A.lp.Q.setTargetAtTime(.7,now,.04);A.hp.Q.setTargetAtTime(.7,now,.04);}
-  else if(id==='echo'){A.dlyIn.gain.setTargetAtTime(0,now,.05);A.dlyFb.gain.setTargetAtTime(.3,now+.3,.7);}
-  else if(id==='crush'){const w=A.crushW;if(w){w.parameters.get('mix').setTargetAtTime(0,now,.02);w.parameters.get('drive').setTargetAtTime(1,now+.08,.05);}A.crush.curve=null;A.drive.gain.setTargetAtTime(1,now,.02);A.crushLp.frequency.setTargetAtTime(19000,now,.05);}
-  else if(id==='flange'){A.flWet.gain.setTargetAtTime(0,now,.04);A.flFb.gain.setTargetAtTime(0,now+.1,.05);}
-  else if(id==='wash'){A.rvIn.gain.setTargetAtTime(0,now,.05);A.gate.gain.setTargetAtTime(1,now,.08);}
-  else if(id==='pitch'){const w=A.pitchW;if(w){w.parameters.get('mix').setTargetAtTime(0,now,.02);w.parameters.get('semis').setTargetAtTime(0,now+.1,.05);}}
-  else if(id==='speed'){T.hold=null;A.wowG.gain.setTargetAtTime(PREF.lofi&&PREF.wobble?9:0,now,.2);}}
-function allOff(){[...FX.held.keys()].forEach(padOff);$$('.pad.on').forEach(p=>p.classList.remove('on'));}
+// returns true when the release is armed to land on the beat (the pad keeps glowing until then)
+function padOff(pid){if(!A)return false;const id=FX.held.get(pid);if(!id)return false;FX.held.delete(pid);const now=ctx.currentTime;const held=now-(FX.t0.get(pid)||now);FX.t0.delete(pid);if([...FX.held.values()].includes(id))return false;
+  if(REPLAY[id]){if(!(FX.rep&&FX.rep.kind===id))return false;
+    const beat=60/(T.bpm*T.rate);
+    if(id!=='scratch'&&T.playing&&TRK.on&&held>=beat*.9){const tl=landTime(now);   // held through a beat: it is a phrase move, land it on the beat
+      if(tl-now>.035){clearPend();const R=FX.rep;FX.pend={id,timer:setTimeout(()=>{if(FX.pend&&FX.rep===R){FX.pend=null;stopRep(tl);}$$('.pad.arm').forEach(d=>d.classList.remove('arm'));},Math.max(0,(tl-now-.04)*1000))};return true;}}
+    stopRep(now);return false;}
+  const rel=relTime(held),tau=rel/3;
+  if(id==='filt'){A.lp.frequency.setTargetAtTime(19000,now,tau);A.hp.frequency.setTargetAtTime(20,now,tau);A.lp.Q.setTargetAtTime(.7,now,tau);A.hp.Q.setTargetAtTime(.7,now,tau);}
+  else if(id==='echo'){A.dlyIn.gain.setTargetAtTime(0,now,Math.max(.05,tau));A.dlyFb.gain.setTargetAtTime(.3,now+rel,.7);}
+  else if(id==='crush'){const w=A.crushW;if(w){w.parameters.get('mix').setTargetAtTime(0,now,tau);w.parameters.get('drive').setTargetAtTime(1,now+rel*.5,tau);}A.crush.curve=null;A.drive.gain.setTargetAtTime(1,now,tau);A.crushLp.frequency.setTargetAtTime(19000,now,tau);}
+  else if(id==='flange'){A.flWet.gain.setTargetAtTime(0,now,tau);A.flFb.gain.setTargetAtTime(0,now+rel*.6,tau);}
+  else if(id==='wash'){A.rvIn.gain.setTargetAtTime(0,now,Math.max(.05,tau));A.gate.gain.setTargetAtTime(1,now,Math.max(.08,tau));}
+  else if(id==='pitch'){const w=A.pitchW;if(w){w.parameters.get('semis').setTargetAtTime(0,now,tau);w.parameters.get('mix').setTargetAtTime(0,now+rel*.7,Math.max(.02,tau*.5));}}   // glides back to pitch, then steps aside
+  else if(id==='speed'){T.hold=null;T.relK=clamp(3/rel,1.5,14);A.wowG.gain.setTargetAtTime(PREF.lofi&&PREF.wobble?9:0,now,Math.max(.2,tau));}
+  return false;}
+function allOff(){clearPend();[...FX.held.keys()].forEach(padOff);$$('.pad.on,.pad.arm').forEach(p=>p.classList.remove('on','arm'));}
 function buildPads(){const el=$('#grid');el.innerHTML='';const byId={};
   PADS.forEach(p=>{const d=document.createElement('div');d.className='pad';d.dataset.id=p.id;d.style.setProperty('--c',p.c);d.setAttribute('role','button');d.setAttribute('aria-label',p.name);
     d.innerHTML='<span class="lbl l">'+(p.l?'&#9664; '+p.l:'')+'</span><span class="lbl r">'+(p.r?p.r+' &#9654;':'')+'</span><span class="lbl t">'+p.t+(p.id==='scratch'?'':' &#9650;')+'</span><span class="lbl b">'+p.b+'</span><b class="name">'+p.name+'</b><span class="val"></span><i class="hx"></i><i class="hy"></i><i class="dot"></i>';el.appendChild(d);byId[p.id]=d;});
@@ -437,7 +456,7 @@ function buildPads(){const el=$('#grid');el.innerHTML='';const byId={};
   el.addEventListener('pointermove',e=>{const p=ptr.get(e.pointerId);if(!p)return;const [x,y]=xyOf(e,p.d);
     if(p.id==='scratch'&&FX.rep&&FX.rep.kind==='scratch'){const R=FX.rep;const dx=e.clientX-p.px;const tn=performance.now();const dt=Math.max(.004,(tn-p.t)/1000);p.px=e.clientX;p.t=tn;const dSec=dx/p.w*2*spb();R.moveT=tn;R.tgt=clamp(R.tgt*.35+(dSec/dt)*.65,-3.5,3.5);}
     p.x=x;p.y=y;show(p.d,p.id,x,y);padSet(p.id,x,y);});
-  const up=e=>{const p=ptr.get(e.pointerId);if(!p)return;ptr.delete(e.pointerId);p.d.classList.remove('on');padOff(e.pointerId);};
+  const up=e=>{const p=ptr.get(e.pointerId);if(!p)return;ptr.delete(e.pointerId);p.d.classList.remove('on');if(padOff(e.pointerId))p.d.classList.add('arm');};
   el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);window.addEventListener('blur',()=>{ptr.clear();allOff();});}
 
 /* ===================== demo track ===================== */
@@ -491,8 +510,8 @@ async function renderSection(sr,bpm,bar0,bars,tail){
 let lastBeat=-1;
 function frame(){requestAnimationFrame(frame);if(!A)return;const now=ctx.currentTime;
   if(SMP.buf)drawWave(now);
-  if(TRK.on){const pos=trackPosAt(now);const beat=Math.floor((pos-SMP.beat0)/spb());const inBar=((beat%4)+4)%4;if(beat!==lastBeat){lastBeat=beat;$$('#beats i').forEach((d,i)=>d.classList.toggle('on',i===inBar));}}
-  else if(lastBeat!==-1){lastBeat=-1;$$('#beats i').forEach(d=>d.classList.remove('on'));}
+  if(TRK.on){const pos=trackPosAt(now);const beat=Math.floor((pos-SMP.beat0)/spb());const inBar=((beat%4)+4)%4;if(beat!==lastBeat){lastBeat=beat;$$('#beats i').forEach((d,i)=>d.classList.toggle('on',i===inBar));const bar=((Math.floor(beat/4)%4)+4)%4;$$('#bars i').forEach((d,i)=>d.classList.toggle('on',i<=bar));}}
+  else if(lastBeat!==-1){lastBeat=-1;$$('#beats i, #bars i').forEach(d=>d.classList.remove('on'));}
 }
 
 /* ===================== wiring ===================== */
