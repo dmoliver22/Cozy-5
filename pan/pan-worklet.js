@@ -47,8 +47,9 @@ class PanSynth extends AudioWorkletProcessor {
       const md = m.modes[i]; const r = this.radius(md.t60);
       v.w[i] = 2 * Math.PI * Math.min(md.f, sampleRate * 0.45) / sampleRate; v.r[i] = r; v.r0[i] = r;
       v.a1[i] = 2 * r * Math.cos(v.w[i] * v.gr); v.a2[i] = -r * r;
-      // normalise so each partial lands near its intended level regardless of frequency
-      v.g[i] = md.g * (1 - r) * 2.2 * Math.sqrt(440 / Math.max(40, md.f));
+      // normalise so a partial's ring amplitude follows md.g whatever its frequency or decay (an impulse rings a
+      // two-pole at g/sin(w)); the tilt keeps the short burst from favouring the low partials
+      v.g[i] = md.g * Math.sin(v.w[i]) * 0.028 * Math.pow(Math.max(40, md.f) / 440, 0.35);
     }
     this.voices.push(v);
   }
@@ -75,10 +76,11 @@ class PanSynth extends AudioWorkletProcessor {
       if (v.dirty) { v.gr = Math.pow(2, cents / 1200); for (let j = 0; j < n; j++) a1[j] = 2 * v.r[j] * Math.cos(v.w[j] * v.gr); v.dirty = v.gl > 0.25; }
       for (let k = 0; k < N; k++) {
         const i = v.i + k; if (i < 0) continue;
-        let x = 0;
+        let x = 0, s = 0;
         if (i < burst) x = Math.sin(Math.PI * i / burst) * v.amp;
-        if (i < v.nz) { v.nzS = v.nzS * v.nzK + (Math.random() * 2 - 1) * (1 - v.nzK); x += v.nzS * v.nzAmt * v.amp * (1 - i / v.nz); }
-        let s = 0;
+        if (i < v.nz) {   // the slap of the finger: heard directly, and it excites the modes too
+          v.nzS = v.nzS * v.nzK + (Math.random() * 2 - 1) * (1 - v.nzK); const xn = v.nzS * v.nzAmt * v.amp * (1 - i / v.nz); s = xn * 0.5; x += xn;
+        }
         for (let j = 0; j < n; j++) { const y = x * g[j] + a1[j] * y1[j] + a2[j] * y2[j]; y2[j] = y1[j]; y1[j] = y; s += y; }
         const a = s < 0 ? -s : s; if (a > peak) peak = a;
         L[k] += s * v.pl; R[k] += s * v.pr;

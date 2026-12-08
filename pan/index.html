@@ -67,7 +67,7 @@ canvas{display:block;touch-action:none}
   .app{grid-template-columns:1fr;grid-template-rows:auto 1fr auto}
   aside{flex-direction:row;align-items:stretch;overflow-x:auto;padding:12px 14px;border:0}
   .left{border-bottom:1px solid var(--line)}.right{border-top:1px solid var(--line)}
-  .brand{display:none}.group{min-width:max-content}.seg{flex-wrap:nowrap}.seg button{white-space:nowrap}#scaleBtn{white-space:nowrap;gap:10px}.sliders{flex-direction:row;min-width:180px}.slider{min-height:56px;min-width:84px}.rec{height:auto;min-width:110px}.layers{display:none}#clear{white-space:nowrap}
+  .brand{display:none}.group{min-width:max-content}.seg{flex-wrap:nowrap}.seg button{white-space:nowrap}#scaleBtn{white-space:nowrap;gap:10px}.sliders{flex-direction:row;min-width:270px}.slider{min-height:56px;min-width:84px}.rec{height:auto;min-width:110px}.layers{display:none}#clear{white-space:nowrap}
 }
 @media (max-height:430px) and (min-aspect-ratio:1/1){
   .app{grid-template-columns:160px 1fr 136px}aside{gap:8px;padding:10px}.brand{font-size:22px}.brand small{margin-top:3px;font-size:9px}
@@ -93,6 +93,7 @@ canvas{display:block;touch-action:none}
     <button id="undo">UNDO</button>
     <button id="clear">HOLD TO CLEAR</button>
     <div class="sliders">
+      <div class="slider" id="vol" role="slider" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="85" tabindex="0"><i class="fill"></i><span>VOLUME</span><b>85</b></div>
       <div class="slider" id="echo" role="slider" aria-label="Echo" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0"><i class="fill"></i><span>ECHO</span><b>0</b></div>
       <div class="slider" id="wash" role="slider" aria-label="Wash" aria-valuemin="0" aria-valuemax="100" aria-valuenow="35" tabindex="0"><i class="fill"></i><span>WASH</span><b>35</b></div>
     </div>
@@ -125,11 +126,12 @@ const SKINS=[
 ];
 /* ===== voices: partial ratios [ratio, level, decay scale, detune]; a detune splits the partial into a beating pair ===== */
 const VOICES={
-  pan:{modes:[[1,1,1,.0035],[2,.55,.62,.002],[3,.32,.42,.0015],[4.3,.09,.2,0],[5.65,.05,.14,0],[7.1,.028,.1,0],[8.6,.014,.06,0]],t60:f=>clamp(7.5*Math.sqrt(220/f),2.2,8.5),burst:[.0012,.0036],noise:{amt:.3,fc:1800,len:.011},body:.34,glide:22},
-  kalimba:{modes:[[1,1,1,0],[2.9,.05,.12,0],[6.27,.14,.08,0],[17.5,.03,.03,0]],t60:f=>clamp(3.4*Math.sqrt(300/f),1.2,3.8),burst:[.0005,.0016],noise:{amt:.36,fc:3800,len:.005},body:.2,glide:30},
-  tongue:{modes:[[1,1,1,.0025],[2.76,.12,.22,.0015],[5.4,.045,.1,0],[7.9,.015,.06,0]],t60:f=>clamp(8*Math.sqrt(200/f),2.5,9),burst:[.0014,.0048],noise:{amt:.14,fc:1500,len:.012},body:.26,glide:10},
+  pan:{modes:[[1,1,1,.0035],[2,.55,.62,.002],[3,.32,.42,.0015],[4.3,.09,.2,0],[5.65,.05,.14,0],[7.1,.028,.1,0],[8.6,.014,.06,0]],t60:f=>clamp(7.5*Math.sqrt(220/f),2.2,8.5),burst:[.0012,.0036],noise:{amt:.3,fc:1800,len:.011},body:.26,glide:22,gain:1},
+  kalimba:{modes:[[1,1,1,0],[2.9,.05,.12,0],[6.27,.14,.08,0],[17.5,.03,.03,0]],t60:f=>clamp(3.4*Math.sqrt(300/f),1.2,3.8),burst:[.0005,.0016],noise:{amt:.36,fc:3800,len:.005},body:.14,glide:30,gain:1.7},
+  tongue:{modes:[[1,1,1,.0025],[2.76,.12,.22,.0015],[5.4,.045,.1,0],[7.9,.015,.06,0]],t60:f=>clamp(8*Math.sqrt(200/f),2.5,9),burst:[.0014,.0048],noise:{amt:.14,fc:1500,len:.012},body:.2,glide:10,gain:1},
 };
-const S={scale:SCALES[0],key:0,voice:'pan',skin:SKINS[0],names:false,snap:false,echo:0,wash:.35};
+const S={scale:SCALES[0],key:0,voice:'pan',skin:SKINS[0],names:false,snap:false,echo:0,wash:.35,vol:.85};
+try{const v=parseFloat(localStorage.getItem('glasspan.vol'));if(v>=0&&v<=1)S.vol=v;}catch(e){}
 const FIELD_ANGLES=[180,225,135,270,90,315,45,0];   // low note at the bottom, then alternating sides upward, highest at the top
 
 /* ===== audio ===== */
@@ -138,11 +140,11 @@ function makeIR(c,len){const sr=c.sampleRate,n=Math.ceil(sr*len),b=c.createBuffe
 function buildAudio(){
   ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
   try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch(e){}   // iOS: play through the ringer switch
-  const master=ctx.createGain();master.gain.value=.55;
+  const master=ctx.createGain();master.gain.value=volGain();
   // gentle glue, then a fast limiter so a nine-note chord cannot clip and a soft note is not squashed under ringing tails
   const comp=ctx.createDynamicsCompressor();comp.threshold.value=-12;comp.knee.value=20;comp.ratio.value=2;comp.attack.value=.005;comp.release.value=.15;
-  const lim=ctx.createDynamicsCompressor();lim.threshold.value=-1.5;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=.0005;lim.release.value=.06;
-  const out=ctx.createGain();out.gain.value=.9;master.connect(comp);comp.connect(lim);lim.connect(out);out.connect(ctx.destination);
+  const lim=ctx.createDynamicsCompressor();lim.threshold.value=-3;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=.0005;lim.release.value=.06;
+  const out=ctx.createGain();out.gain.value=.82;master.connect(comp);comp.connect(lim);lim.connect(out);out.connect(ctx.destination);
   const dlyIn=ctx.createGain();dlyIn.gain.value=0;const delay=ctx.createDelay(2);delay.delayTime.value=.38;const fb=ctx.createGain();fb.gain.value=.38;const dlp=ctx.createBiquadFilter();dlp.type='lowpass';dlp.frequency.value=2600;
   master.connect(dlyIn);dlyIn.connect(delay);delay.connect(dlp);dlp.connect(fb);fb.connect(delay);dlp.connect(comp);
   const rvIn=ctx.createGain();rvIn.gain.value=0;const rv=ctx.createConvolver();rv.buffer=makeIR(ctx,3.4);master.connect(rvIn);rvIn.connect(rv);rv.connect(comp);
@@ -152,7 +154,9 @@ function buildAudio(){
   const load=async()=>{try{await ctx.audioWorklet.addModule('pan-worklet.js');}catch(e){const r=await fetch('pan-worklet.js');await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([await r.text()],{type:'application/javascript'})));}};
   load().then(()=>{const w=new AudioWorkletNode(ctx,'pan-synth',opt);w.connect(master);w.port.onmessage=e=>{if(e.data.type==='lv')onLevels(e.data.lv);};A.synth=w;synthReady=true;}).catch(e=>{console.warn(e);toast('The sound engine could not load in this browser');});
 }
-function applyFx(){if(!A)return;const t=ctx.currentTime;A.dlyIn.gain.setTargetAtTime(S.echo*.85,t,.05);A.fb.gain.setTargetAtTime(.25+S.echo*.45,t,.05);A.rvIn.gain.setTargetAtTime(S.wash*1.1,t,.05);}
+// the limiter holds the peaks, so the top of the slider is well past the old level without clipping
+function volGain(){return 1.7*Math.pow(S.vol,1.6);}
+function applyFx(){if(!A)return;const t=ctx.currentTime;A.master.gain.setTargetAtTime(volGain(),t,.03);try{localStorage.setItem('glasspan.vol',S.vol.toFixed(2));}catch(e){}A.dlyIn.gain.setTargetAtTime(S.echo*.85,t,.05);A.fb.gain.setTargetAtTime(.25+S.echo*.45,t,.05);A.rvIn.gain.setTargetAtTime(S.wash*1.1,t,.05);}
 function wake(){if(!ctx)buildAudio();if(ctx.state!=='running')ctx.resume();}
 
 /* ===== the instrument ===== */
@@ -167,14 +171,15 @@ function strikeMsg(i,pos,force,when){const V=VOICES[S.voice];const f=fieldHz(i);
   V.modes.forEach((m,k)=>{const fk=f*m[0]*(1+(Math.random()-.5)*.0008);const gk=m[1]*(k===0?1-.4*pos:.45+.9*pos)*(k>2?.5+.5*force:1)*(1+(Math.random()-.5)*.14);const tk=t60*m[2];
     if(m[3])modes.push({f:fk*(1-m[3]),g:gk*.5,t60:tk},{f:fk*(1+m[3]),g:gk*.5,t60:tk*.85});else modes.push({f:fk,g:gk,t60:tk});});
   modes.push({f:bodyHz(),g:V.body*(.4+.8*force),t60:.45});
-  const amp=(.38+.62*force)*(i<0?1.12:1);const burst=(V.burst[1]+(V.burst[0]-V.burst[1])*force)*(1.15-.35*pos);
+  const burst=(V.burst[1]+(V.burst[0]-V.burst[1])*force)*(1.15-.35*pos);
+  const amp=(.22+.78*force)*Math.sqrt(.002/burst)*Math.pow(f/220,.3)*V.gain*(i<0?1.15:1);
   return {type:'strike',id:i,modes,burst,amp,pan:fieldPan(i),glide:V.glide*force*force*(1-.3*pos),gtau:.08,noise:{amt:V.noise.amt*(.5+.8*pos)*force,fc:V.noise.fc*(.6+.9*pos),len:V.noise.len*(1.4-.7*pos)},when};}
 // the other fields ring along faintly when they share a partial with the note you struck
 function sympathy(i,force,when){const f=fieldHz(i);const V=VOICES[S.voice];let n=0;for(let j=-1;j<8&&n<3;j++){if(j===i)continue;const fj=fieldHz(j);const r=fj>f?fj/f:f/fj;if(![1,1.5,2,3].some(q=>Math.abs(r/q-1)<.012))continue;n++;
   const t=V.t60(fj)*.6;send({type:'strike',id:j,modes:[{f:fj*.998,g:.5,t60:t},{f:fj*1.002,g:.5,t60:t},{f:fj*2,g:.25,t60:t*.4}],burst:.005,amp:(.03+.06*force)*(j<0?1.4:1),pan:fieldPan(j),noise:{amt:0,fc:1000,len:0},when});}}
 function shellMsg(force,pan,when,knock){const b=bodyHz();return knock
-  ?{type:'strike',id:'shell',modes:[{f:640,g:.5,t60:.2},{f:1150,g:.3,t60:.12},{f:b,g:.7*force,t60:.6},{f:b*2,g:.3*force,t60:.3}],burst:.0014,amp:.35+.5*force,pan,glide:12,gtau:.05,noise:{amt:.9,fc:1800,len:.016},when}
-  :{type:'strike',id:'shell',modes:[{f:1150,g:.5,t60:.14},{f:1900,g:.35,t60:.1},{f:2750,g:.22,t60:.08},{f:b,g:.4*force,t60:.5}],burst:.0007,amp:.3+.5*force,pan,noise:{amt:.8,fc:3400,len:.012},when};}
+  ?{type:'strike',id:'shell',modes:[{f:640,g:.5,t60:.2},{f:1150,g:.3,t60:.12},{f:b,g:.7*force,t60:.6},{f:b*2,g:.3*force,t60:.3}],burst:.0014,amp:.45+.6*force,pan,glide:12,gtau:.05,noise:{amt:.9,fc:1800,len:.016},when}
+  :{type:'strike',id:'shell',modes:[{f:1150,g:.5,t60:.14},{f:1900,g:.35,t60:.1},{f:2750,g:.22,t60:.08},{f:b,g:.4*force,t60:.5}],burst:.0007,amp:.5+.7*force,pan,noise:{amt:.8,fc:3400,len:.012},when};}
 function send(m){if(A&&A.synth)A.synth.port.postMessage(m);}
 function strike(i,pos,force,when,fromLoop){send(strikeMsg(i,pos,force,when));sympathy(i,force,when);flash(i,force,when);if(!fromLoop)LOOP.onStrike({i,pos,force},when||ctx.currentTime);}
 function shell(force,pan,ang,when,fromLoop,knock){send(shellMsg(force,pan,when,knock));flash('shell',force,when,ang);if(!fromLoop)LOOP.onStrike({shell:true,force,pan,ang,knock},when||ctx.currentTime);}
@@ -184,7 +189,7 @@ const BEND={pan:70,tongue:50,kalimba:25};   // cents a pressing hand can pull a 
 function bend(i,amt){send({type:'bend',id:i,cents:-amt*BEND[S.voice],k:1-.55*amt});BENT[i]=amt;}
 function release(i){send({type:'release',id:i});BENT[i]=0;}
 // a hand sliding over the steel: a soft whisper, brighter the faster it moves
-function rub(amt,pan,x,y){send({type:'strike',id:'rub',modes:[{f:900+1400*amt,g:.3,t60:.04},{f:3200,g:.15,t60:.03}],burst:.001,amp:.04+.14*amt,pan,noise:{amt:1,fc:1200+2600*amt,len:.05}});TRAIL.push({x,y,t:performance.now(),a:.25+.5*amt});}
+function rub(amt,pan,x,y){send({type:'strike',id:'rub',modes:[{f:900+1400*amt,g:.3,t60:.04},{f:3200,g:.15,t60:.03}],burst:.001,amp:.06+.2*amt,pan,noise:{amt:1,fc:1200+2600*amt,len:.05}});TRAIL.push({x,y,t:performance.now(),a:.25+.5*amt});}
 
 /* ===== drawing: the pan fills the stage; light is the colour of the note ===== */
 const cv=$('#pan'),g2=cv.getContext('2d');let W=0,H=0,R=0,CX=0,CY=0,DPR=1,base=null;
@@ -332,7 +337,7 @@ function slider(id,key){const el=$('#'+id);const set=v=>{S[key]=clamp(v,0,1);el.
   let pid=null;const at=e=>{const r=el.getBoundingClientRect();return 1-(e.clientY-r.top)/r.height;};
   el.addEventListener('pointerdown',e=>{e.preventDefault();wake();pid=e.pointerId;el.setPointerCapture(pid);set(at(e));});el.addEventListener('pointermove',e=>{if(e.pointerId===pid)set(at(e));});const end=e=>{if(e.pointerId===pid)pid=null;};el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
   el.addEventListener('keydown',e=>{if(e.key==='ArrowUp')set(S[key]+.05);if(e.key==='ArrowDown')set(S[key]-.05);});set(S[key]);}
-slider('echo','echo');slider('wash','wash');
+slider('vol','vol');slider('echo','echo');slider('wash','wash');
 $('#snap').addEventListener('click',e=>{S.snap=!S.snap;e.currentTarget.classList.toggle('on',S.snap);toast(S.snap?'Loop notes snap to a 1/32 grid':'Loop plays exactly as you played it');});
 $('#names').addEventListener('click',e=>{S.names=!S.names;e.currentTarget.classList.toggle('on',S.names);});
 $$('#voices button').forEach(b=>b.addEventListener('click',()=>{S.voice=b.dataset.v;$$('#voices button').forEach(x=>x.classList.toggle('on',x===b));setHash();}));
