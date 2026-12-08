@@ -217,7 +217,7 @@ function tick(){
 }
 
 /* ===================== the track ===================== */
-const SMP={buf:null,dur:0,bpm:120,beat0:0,mono:null,msr:1,peaks:null,on:null,name:'',busy:false};
+const SMP={buf:null,dur:0,bpm:120,beat0:0,mono:null,msr:1,peaks:null,onsets:null,on:null,name:'',busy:false};
 const TRK={src:null,b0:0,cue:0,on:false};
 const LP={on:false,start:0,end:0};
 function trackPosAt(t){return TRK.src?TRK.cue+(beatAt(t)-TRK.b0)*spb():TRK.cue;}
@@ -260,6 +260,12 @@ function analyzeTempo(buf){
 function beatPhase(on,bpm){const lag=6000/bpm;let bp=0,bs=-1;for(let p=0;p<lag;p+=.5){let s=0;for(let k=0,f=p;f<on.length;k++,f=p+k*lag)s+=on[Math.round(f)]||0;if(s>bs){bs=s;bp=p;}}return bp/100;}
 function monoOf(buf){const f=8,n=Math.floor(buf.length/f),m=new Float32Array(n),chs=buf.numberOfChannels;
   for(let c=0;c<chs;c++){const d=buf.getChannelData(c);for(let i=0;i<n;i++){let mx=0;const a=i*f;for(let j=a;j<a+f;j++){const v=Math.abs(d[j]);if(v>mx)mx=v;}if(mx>m[i])m[i]=mx;}}return {m,sr:buf.sampleRate/f};}
+function onsetsOf(m,sr){const hop=Math.max(1,Math.round(sr*.002)),n=Math.floor(m.length/hop);const e=new Float32Array(n);for(let i=0;i<n;i++){let t=0;for(let j=i*hop;j<(i+1)*hop;j++)t+=m[j];e[i]=Math.log(1+t/hop*12);}
+  const d=new Float32Array(n);for(let i=3;i<n;i++)d[i]=Math.max(0,e[i]-e[i-3]);let mx=0;for(const v of d)if(v>mx)mx=v;const th=mx*.16,gap=30,out=[];
+  for(let i=1;i<n-1;i++){if(d[i]>th&&d[i]>=d[i-1]&&d[i]>d[i+1]){if(out.length&&i-out[out.length-1]<gap){if(d[i]>d[out[out.length-1]])out[out.length-1]=i;continue;}out.push(i);}}
+  return out.map(i=>Math.max(0,i*hop/sr-.004));}
+function snapOnset(sec,win){const o=SMP.onsets;if(!o||!o.length)return sec;let lo=0,hi=o.length-1;while(lo<hi){const mid=(lo+hi)>>1;if(o[mid]<sec)lo=mid+1;else hi=mid;}
+  let best=sec,bd=win;for(const k of [lo-1,lo]){if(k<0||k>=o.length)continue;const dd=Math.abs(o[k]-sec);if(dd<bd){bd=dd;best=o[k];}}return best;}
 function peaksOf(m,cols){const out=new Float32Array(cols);for(let c=0;c<cols;c++){const a=Math.floor(c/cols*m.length),b=Math.max(a+1,Math.floor((c+1)/cols*m.length));let mx=0;for(let i=a;i<b;i++)if(m[i]>mx)mx=m[i];out[c]=mx;}
   let top=0;for(const v of out)if(v>top)top=v;if(top>0)for(let c=0;c<cols;c++)out[c]/=top;return out;}
 
@@ -273,7 +279,7 @@ async function importFile(file){
 }
 function setSample(buf,name,meta){
   trackStop();LP.on=false;$('#loop').classList.remove('on');
-  SMP.buf=buf;SMP.name=name;SMP.dur=buf.duration;const mo=monoOf(buf);SMP.mono=mo.m;SMP.msr=mo.sr;SMP.peaks=peaksOf(SMP.mono,800);waveCache=null;
+  SMP.buf=buf;SMP.name=name;SMP.dur=buf.duration;const mo=monoOf(buf);SMP.mono=mo.m;SMP.msr=mo.sr;SMP.peaks=peaksOf(SMP.mono,800);SMP.onsets=onsetsOf(SMP.mono,SMP.msr);waveCache=null;
   const an=analyzeTempo(buf);SMP.on=an.on;SMP.first=an.first;SMP.bpm=meta.bpm||an.bpm;SMP.beat0=meta.beat0!==undefined?meta.beat0:beatPhase(an.on,SMP.bpm);
   TRK.cue=snapBeat(an.first);setBpm(SMP.bpm);$('#tVal').textContent=SMP.bpm;$('#waveEmpty').classList.add('hidden');
 }
@@ -305,8 +311,8 @@ const PADS=[
   {id:'stut',name:'STUTTER',c:'#5fc9ff',l:'LONG',r:'FAST',b:'FLAT',t:'CLIMB'},
   {id:'chop',name:'CHOP',c:'#c8ff57',l:'START',r:'END',b:'PLAY',t:'ROLL'},
   {id:'scratch',name:'SCRATCH',c:'#efe2b8',l:'',r:'',b:'HOLD = BRAKE',t:'DRAG = SCRATCH'},
-  {id:'rev',name:'REVERSE',c:'#d777ff',l:'2 BEATS',r:'1/4',b:'LOW',t:'HIGH'},
-  {id:'frz',name:'FREEZE',c:'#3ff0b8',l:'SMOOTH',r:'GLITCH',b:'LOW',t:'HIGH'},
+  {id:'rev',name:'REVERSE',c:'#d777ff',l:'SLOW',r:'FAST',b:'STEADY',t:'SPINBACK'},
+  {id:'frz',name:'FREEZE',c:'#3ff0b8',l:'TIGHT',r:'WIDE',b:'DOWN',t:'UP'},
   {id:'filt',name:'FILTER',c:'#ff7ad9',l:'DARK',r:'THIN',b:'SOFT',t:'SCREAM'},
   {id:'echo',name:'ECHO',c:'#ffb94a',l:'SHORT',r:'LONG',b:'ONCE',t:'FOREVER'},
   {id:'crush',name:'CRUSH',c:'#ff6161',l:'WARM',r:'DIRTY',b:'CLEAN',t:'DRIVE'},
@@ -318,49 +324,55 @@ const FX={held:new Map(),rep:null};
 const ECHO={frac:.75};
 const GT={on:false,rate:4,duty:.5,next:0};
 function fmt(id,x,y){switch(id){
-  case 'stut':return '1/'+[4,8,16,32][Math.min(3,Math.floor(x*4))]+(y<.15?'':' · CLIMB '+(y*3).toFixed(1));
+  case 'stut':return '1/'+[4,8,16,32][Math.min(3,Math.floor(x*4))]+(y<.15?'':' · CLIMB');
   case 'chop':return 'SLICE '+(Math.min(7,Math.floor(x*8))+1)+(y<.25?'':y<.5?' · ROLL 1/8':y<.75?' · ROLL 1/16':' · ROLL 1/32');
   case 'scratch':{const R=FX.rep;if(!R||R.kind!=='scratch')return 'SLIP MODE';const v=R.vel;return Math.abs(v)<.06?'HELD':(v<0?'BACK ':'FWD ')+Math.abs(v).toFixed(1)+'x';}
-  case 'rev':return [2,1,.5,.25][Math.min(3,Math.floor(x*4))]+' BEAT'+(x<.25?'S':'')+' · '+(y<.4?'LOW':y>.6?'HIGH':'PITCH 1x');
-  case 'frz':return 'GRAIN '+Math.round((0.03+x*.15)*1000)+'MS · '+(y>.6?'UP':y<.4?'DOWN':'HELD');
+  case 'rev':return 'REV '+revRate(x)+'x'+(y>=.5?' · SPINBACK':'');
+  case 'frz':{const st=frzSemis(y);return 'HOLD '+Math.round(frzLen(x)*1000)+'MS · '+(st?(st>0?'+':'')+st+' ST':'PITCH 0');}
   case 'filt':return (x<.5?'LOW-PASS':'HIGH-PASS')+' · Q '+(0.7+y*12).toFixed(1);
   case 'echo':return ['1/16','1/8','3/16','1/4','3/8','1/2'][Math.min(5,Math.floor(x*6))]+' · FB '+Math.round((.2+y*.75)*100)+'%';
   case 'crush':{const c=crushOf(x);return Math.round(c.bits)+' BIT · '+(ctx.sampleRate/c.rate/1000).toFixed(1)+'K · DRIVE '+(1+y*y*14).toFixed(0);}
   case 'speed':return speedOf(x).toFixed(2)+'x'+(y>.1?' · WOBBLE':'');
   case 'gate':return '1/'+[8,16,32,64][Math.min(3,Math.floor(x*4))]+' · '+Math.round((.8-y*.65)*100)+'%';}return '';}
 const speedOf=x=>x<.6?.4+x/.6*.6:1+(x-.6)/.4*.5;
+const revRate=x=>[.5,.75,1,1.5,2][Math.min(4,Math.floor(x*5))];
+const frzLen=x=>.06+x*.2;const frzSemis=y=>[-12,-5,0,0,7,12][Math.min(5,Math.floor(y*6))];   // musical intervals, not a smear
 
 /* ---- replay machinery ---- */
-function stopRep(t){const R=FX.rep;if(!R)return;FX.rep=null;R.stop(t);setTimeout(()=>{try{R.gain.disconnect();}catch(e){}},1200);if(![...FX.held.values()].some(id=>REPLAY[id]))trackDuck(false);}
+function stopRep(t){const R=FX.rep;if(!R)return;FX.rep=null;if(R.kind==='stut'&&R.div)echoOut(R.div);R.stop(t);setTimeout(()=>{try{R.gain.disconnect();}catch(e){}},1200);if(![...FX.held.values()].some(id=>REPLAY[id]))trackDuck(false);}
 function mkRep(kind){const R={kind,src:null,srcG:null,timer:null,iv:null,gain:ctx.createGain()};R.gain.connect(A.fxBus);
   R.stop=t=>{clearTimeout(R.timer);clearInterval(R.iv);holdAt(R.gain.gain,t);R.gain.gain.setTargetAtTime(0,t,.006);if(R.src)try{R.src.stop(t+.06);}catch(e){}};return R;}
-function swapSrc(R,s,ts){const g=ctx.createGain();g.connect(R.gain);s.connect(g);g.gain.setValueAtTime(0,ts);g.gain.linearRampToValueAtTime(1,ts+.006);const old=R.src,oldG=R.srcG;R.src=s;R.srcG=g;
-  if(old){holdAt(oldG.gain,ts);oldG.gain.linearRampToValueAtTime(0,ts+.006);try{old.stop(ts+.02);}catch(e){}}}
+function swapSrc(R,s,ts){const g=ctx.createGain();g.connect(R.gain);s.connect(g);g.gain.setValueAtTime(0,ts);g.gain.linearRampToValueAtTime(1,ts+.004);const old=R.src,oldG=R.srcG;R.src=s;R.srcG=g;
+  if(old){holdAt(oldG.gain,ts);oldG.gain.linearRampToValueAtTime(0,ts+.004);try{old.stop(ts+.02);}catch(e){}}}
 // loop the previous grid division of the dry mix, phase-locked to the grid
 function gridLoop(R,div,reverse,rate){clearTimeout(R.timer);const now=ctx.currentTime;const g0=Math.floor((beatAt(now)-.0005)/div)*div;const tg=timeOf(g0);const lenSec=div*60/(T.bpm*T.rate);
   const go=()=>{if(RB.t<tg+.004){R.timer=setTimeout(go,8);return;}const buf=sliceBuf(tg-lenSec,tg,reverse);const ts=ctx.currentTime+.012;const s=ctx.createBufferSource();s.buffer=buf;s.loop=true;s.loopEnd=buf.duration;s.playbackRate.value=rate||1;
     let off=((ts-tg)%buf.duration+buf.duration)%buf.duration;if(reverse)off=buf.duration-off;s.start(ts,off);swapSrc(R,s,ts);};go();}
 function startRep(kind,x,y){const now=ctx.currentTime;stopRep(now);const R=mkRep(kind);FX.rep=R;trackDuck(true);
   if(kind==='stut'){R.div=0;R.zip=false;R.step=0;
-    R.set=(x,y)=>{const div=[1,.5,.25,.125][Math.min(3,Math.floor(x*4))];const zip=y>=.15;R.step=.5+y*2.5;if(div===R.div&&zip===R.zip)return;R.div=div;R.zip=zip;clearInterval(R.iv);
+    R.set=(x,y)=>{const div=[1,.5,.25,.125][Math.min(3,Math.floor(x*4))];const zip=y>=.15;R.step=.25+y*1.25;if(div===R.div&&zip===R.zip)return;R.div=div;R.zip=zip;clearInterval(R.iv);
       if(!zip)gridLoop(R,div,false,1);
       else{const g0=Math.floor((beatAt(ctx.currentTime)-.0005)/div)*div;const tg=timeOf(g0),lenSec=div*60/(T.bpm*T.rate);clearTimeout(R.timer);
         const go=()=>{if(RB.t<tg+.004){R.timer=setTimeout(go,8);return;}const buf=sliceBuf(tg-lenSec,tg,false);if(R.src){try{R.src.stop(ctx.currentTime+.01);}catch(e){}R.src=null;}R.i=0;R.next=ctx.currentTime+.012;
-          const sched=()=>{const nw=ctx.currentTime;while(R.next<nw+.16){const semis=Math.min(36,R.i*R.step);const rate=Math.pow(2,semis/12);const s=ctx.createBufferSource();s.buffer=buf;s.playbackRate.value=rate;s.connect(R.gain);const d=buf.duration/rate;s.start(R.next);s.stop(R.next+d);R.next+=d;R.i++;}};sched();R.iv=setInterval(sched,40);};go();}};}
-  else if(kind==='rev'){R.div=0;R.rate=1;R.set=(x,y)=>{const div=[2,1,.5,.25][Math.min(3,Math.floor(x*4))];const rate=Math.pow(2,(y-.5)*2);R.rate=rate;if(div!==R.div){R.div=div;gridLoop(R,div,true,rate);}else if(R.src)R.src.playbackRate.setTargetAtTime(rate,ctx.currentTime,.03);};}
+          const sched=()=>{const nw=ctx.currentTime;while(R.next<nw+.16){const semis=Math.min(12,R.i*R.step);const rate=Math.pow(2,semis/12);const s=ctx.createBufferSource();s.buffer=buf;s.playbackRate.value=rate;s.connect(R.gain);const d=buf.duration/rate;s.start(R.next);s.stop(R.next+d);R.next+=d;R.i++;}};sched();R.iv=setInterval(sched,40);};go();}};}
+  else if(kind==='rev'){R.rate=1;R.spin=null;
+    R.go=()=>{const t=ctx.currentTime+.005;if(!REVBUF)REVBUF=reversed(SMP.buf);const pos=TRK.on?trackPosAt(t):TRK.cue;const s=pitched(ctx.createBufferSource());s.buffer=REVBUF;const base=R.rate*T.bpm/SMP.bpm;s.playbackRate.value=base;
+      s.start(t,clamp(SMP.dur-pos,0,SMP.dur-.02));s.onended=()=>unpitch(s);swapSrc(R,s,t);
+      if(R.spin){s.playbackRate.setValueAtTime(base,t+.05);s.playbackRate.exponentialRampToValueAtTime(base*4,t+1.4);R.srcG.gain.setValueAtTime(1,t+.15);R.srcG.gain.linearRampToValueAtTime(0,t+1.5);s.stop(t+1.55);}};
+    R.set=(x,y)=>{const rate=revRate(x),spin=y>=.5;if(spin!==R.spin){R.spin=spin;R.rate=rate;R.go();}else if(rate!==R.rate){R.rate=rate;if(!spin&&R.src)R.src.playbackRate.setTargetAtTime(rate*T.bpm/SMP.bpm,ctx.currentTime,.04);}};}
   else if(kind==='chop'){R.slice=-1;R.roll=0;R.pend=false;R.nextB=null;const Q=.125;   // every hit lands on a 1/32 grid, rolls on their own grid
     R.set=(x,y)=>{const slice=Math.min(7,Math.floor(x*8));const roll=y<.25?0:y<.5?.5:y<.75?.25:.125;if(slice!==R.slice){R.slice=slice;R.pend=true;}if(roll!==R.roll){R.roll=roll;R.nextB=null;}};
-    R.hit=ts=>{const pos=TRK.on?trackPosAt(ts):TRK.cue;const cue=clamp(barStartOf(pos)+R.slice*spb()/2,0,SMP.dur-.05);
+    R.hit=ts=>{const pos=TRK.on?trackPosAt(ts):TRK.cue;const cue=clamp(snapOnset(barStartOf(pos)+R.slice*spb()/2,Math.min(.06,spb()/8)),0,SMP.dur-.05);
       const s=pitched(ctx.createBufferSource());s.buffer=SMP.buf;s.playbackRate.value=T.bpm/SMP.bpm;s.start(ts,cue);s.stop(ts+8*spb()*SMP.bpm/T.bpm);s.onended=()=>unpitch(s);swapSrc(R,s,ts);};
     const sched=()=>{const now=ctx.currentTime,b=beatAt(now);
       if(R.roll){if(R.nextB===null)R.nextB=Math.ceil((b+.003)/R.roll)*R.roll;while(timeOf(R.nextB)<now+LOOK){R.hit(Math.max(now+.004,timeOf(R.nextB)));R.pend=false;R.nextB+=R.roll;}}
       else if(R.pend){const t=timeOf(Math.ceil((b+.003)/Q)*Q);if(t<now+LOOK){R.hit(Math.max(now+.004,t));R.pend=false;}}};
     R.set(x,y);sched();R.iv=setInterval(sched,20);}
-  else if(kind==='frz'){R.len=.08;R.rate=1;R.set=(x,y)=>{R.len=.03+x*.15;R.rate=Math.pow(2,(y-.5)*2);};
-    const go=()=>{const t1=ctx.currentTime-.02;if(RB.t<t1){R.timer=setTimeout(go,8);return;}const buf=sliceBuf(t1-.26,t1,false);R.next=ctx.currentTime+.012;
-      const sched=()=>{const nw=ctx.currentTime;while(R.next<nw+.12){const len=R.len;const s=ctx.createBufferSource();s.buffer=buf;s.playbackRate.value=R.rate*(1+(Math.random()-.5)*.01);const g=ctx.createGain();const t=R.next;
-        g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.7,t+len*.4);g.gain.linearRampToValueAtTime(0,t+len);s.connect(g);g.connect(R.gain);s.start(t,Math.random()*Math.max(0,buf.duration-len*1.5));s.stop(t+len+.01);
-        s.onended=()=>{try{s.disconnect();g.disconnect();}catch(e){}};R.next+=len*.3;}};sched();R.iv=setInterval(sched,30);};go();}
+  else if(kind==='frz'){R.len=.1;R.rate=1;R.set=(x,y)=>{R.len=frzLen(x);R.rate=Math.pow(2,frzSemis(y)/12);};
+    const go=()=>{const t1=ctx.currentTime-.02;if(RB.t<t1){R.timer=setTimeout(go,8);return;}const buf=sliceBuf(t1-.6,t1,false);R.next=ctx.currentTime+.012;{const L=buf.getChannelData(0),a=Math.max(0,L.length-Math.round(.3*ctx.sampleRate));let e=0;for(let i=a;i<L.length;i++)e+=L[i]*L[i];const r=Math.sqrt(e/Math.max(1,L.length-a));R.gain.gain.value=clamp(.16/Math.max(.01,r),1,3);}   // hold at the track's level, not the gap between hits; triangular grains at 50% overlap sum flat: a hold, not a cloud
+      const sched=()=>{const nw=ctx.currentTime;while(R.next<nw+.12){const len=R.len,rate=R.rate,t=R.next;const s=ctx.createBufferSource();s.buffer=buf;s.playbackRate.value=rate;const g=ctx.createGain();
+        g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.9,t+len/2);g.gain.linearRampToValueAtTime(0,t+len);s.connect(g);g.connect(R.gain);
+        s.start(t,Math.max(0,buf.duration-len*rate-.03-Math.random()*.008));s.stop(t+len+.01);s.onended=()=>{try{s.disconnect();g.disconnect();}catch(e){}};R.next+=len/2;}};sched();R.iv=setInterval(sched,30);};go();}
   else if(kind==='scratch'){R.pos=TRK.on?trackPosAt(now):TRK.cue;R.vel=T.rate;R.tgt=0;R.dir=0;R.quiet=false;R.moveT=performance.now();R.last=now;R.set=()=>{};
     R.spin=(dir,t)=>{const back=dir<0;if(back&&!REVBUF)REVBUF=reversed(SMP.buf);const s=ctx.createBufferSource();s.buffer=back?REVBUF:SMP.buf;s.playbackRate.value=clamp(Math.abs(R.vel),.03,4);
       s.start(t,clamp(back?SMP.dur-R.pos:R.pos,0,SMP.dur-.02));swapSrc(R,s,t);R.dir=dir;};
@@ -375,6 +387,12 @@ function startRep(kind,x,y){const now=ctx.currentTime;stopRep(now);const R=mkRep
       if(val)val.textContent=fmt('scratch',0,0);},12);}
   R.set(x,y);return R;}
 let REVBUF=null;function reversed(buf){const r=ctx.createBuffer(buf.numberOfChannels,buf.length,buf.sampleRate);for(let c=0;c<buf.numberOfChannels;c++){const d=buf.getChannelData(c),o=r.getChannelData(c),n=d.length;for(let i=0;i<n;i++)o[i]=d[n-1-i];}return r;}
+
+// the DJ's echo-out: the last repeat of a roll rings away into the beat
+function echoOut(div){const now=ctx.currentTime;if([...FX.held.values()].includes('echo'))return;const lenSec=div*60/(T.bpm*T.rate);if(RB.t<now-.02||lenSec>1.2)return;
+  const buf=sliceBuf(now-lenSec,now,false);const s=ctx.createBufferSource();s.buffer=buf;const g=ctx.createGain();g.gain.value=.8;s.connect(g);g.connect(A.delay);
+  A.delay.delayTime.cancelScheduledValues(now);A.delay.delayTime.setValueAtTime(Math.max(.04,lenSec),now);A.dlyFb.gain.cancelScheduledValues(now);A.dlyFb.gain.setValueAtTime(.58,now);A.dlyFb.gain.setTargetAtTime(.3,now+1.5,.5);
+  s.start(now+.004);s.onended=()=>{try{s.disconnect();g.disconnect();}catch(e){}};}
 
 /* ---- the non-replay pads ---- */
 function gateTick(now){if(!GT.on)return;const step=1/GT.rate;const b=beatAt(now+LOOK);if(!GT.next||GT.next<beatAt(now)-1)GT.next=Math.ceil(beatAt(now)*GT.rate)/GT.rate;
