@@ -1,13 +1,14 @@
 // Glasspan engine: modal synthesis in an AudioWorklet.
 // A strike is a short raised-cosine burst plus a touch of filtered noise, fed into a bank of two-pole resonators
 // (one per partial). Where you hit and how hard decide the burst length and the partial mix, so the centre of a
-// tone field sings and the rim barks, the way steel does. A damp message pulls a field's resonators down fast.
+// tone field sings and the rim barks, the way steel does. Hard hits start a few cents sharp and settle (the
+// nonlinear stretch of a struck shell). A damp message pulls a field's resonators down fast.
 class PanSynth extends AudioWorkletProcessor {
   constructor() {
     super();
     this.voices = [];
     this.pending = [];      // strikes whose time has not come yet
-    this.maxVoices = 28;
+    this.maxVoices = 30;
     this.blockN = 0;
     this.lv = {};
     this.port.onmessage = (e) => {
@@ -17,13 +18,9 @@ class PanSynth extends AudioWorkletProcessor {
       else if (m.type === 'dampAll') for (const v of this.voices) this.setDecay(v, m.t60 || 0.12);
     };
   }
-  coef(f, t60) {
-    const r = Math.exp(-6.9078 / (Math.max(0.01, t60) * sampleRate));
-    const w = 2 * Math.PI * Math.min(f, sampleRate * 0.45) / sampleRate;
-    return [2 * r * Math.cos(w), -r * r, r];
-  }
+  radius(t60) { return Math.exp(-6.9078 / (Math.max(0.01, t60) * sampleRate)); }
   setDecay(v, t60) {
-    for (let i = 0; i < v.n; i++) { const c = this.coef(v.f[i], t60 * (i ? 0.7 : 1)); v.a1[i] = c[0]; v.a2[i] = c[1]; }
+    for (let i = 0; i < v.n; i++) { const r = this.radius(t60 * (i ? 0.7 : 1)); v.r[i] = r; v.a1[i] = 2 * r * Math.cos(v.w[i] * v.gr); v.a2[i] = -r * r; }
     v.damped = true;
   }
   damp(id, t60) { for (const v of this.voices) if (v.id === id && !v.damped) this.setDecay(v, t60); }
@@ -34,14 +31,18 @@ class PanSynth extends AudioWorkletProcessor {
       this.voices.splice(k, 1);
     }
     const n = m.modes.length;
-    const v = { id: m.id, n, f: new Float64Array(n), g: new Float64Array(n), a1: new Float64Array(n), a2: new Float64Array(n),
+    const v = { id: m.id, n, w: new Float64Array(n), r: new Float64Array(n), g: new Float64Array(n), a1: new Float64Array(n), a2: new Float64Array(n),
       y1: new Float64Array(n), y2: new Float64Array(n), burst: Math.max(4, Math.round(m.burst * sampleRate)), i: -offset, amp: m.amp,
       nz: Math.round((m.noise ? m.noise.len : 0) * sampleRate), nzAmt: m.noise ? m.noise.amt : 0, nzK: m.noise ? Math.exp(-2 * Math.PI * m.noise.fc / sampleRate) : 0, nzS: 0,
+      gl: m.glide || 0, gk: Math.exp(-128 / (sampleRate * (m.gtau || 0.07))), gr: 1,
       pl: Math.cos((m.pan + 1) * Math.PI / 4), pr: Math.sin((m.pan + 1) * Math.PI / 4), peak: 1, age: 0, damped: false, quiet: 0 };
+    v.gr = Math.pow(2, v.gl / 1200);
     for (let i = 0; i < n; i++) {
-      const md = m.modes[i]; v.f[i] = md.f; const c = this.coef(md.f, md.t60); v.a1[i] = c[0]; v.a2[i] = c[1];
+      const md = m.modes[i]; const r = this.radius(md.t60);
+      v.w[i] = 2 * Math.PI * Math.min(md.f, sampleRate * 0.45) / sampleRate; v.r[i] = r;
+      v.a1[i] = 2 * r * Math.cos(v.w[i] * v.gr); v.a2[i] = -r * r;
       // normalise so each partial lands near its intended level regardless of frequency
-      v.g[i] = md.g * (1 - c[2]) * 2.2 * Math.sqrt(440 / Math.max(40, md.f));
+      v.g[i] = md.g * (1 - r) * 2.2 * Math.sqrt(440 / Math.max(40, md.f));
     }
     this.voices.push(v);
   }
@@ -61,6 +62,11 @@ class PanSynth extends AudioWorkletProcessor {
     for (let vi = this.voices.length - 1; vi >= 0; vi--) {
       const v = this.voices[vi]; let peak = 0;
       const n = v.n, a1 = v.a1, a2 = v.a2, y1 = v.y1, y2 = v.y2, g = v.g, burst = v.burst;
+      if (v.i + N <= 0) { v.i += N; continue; }
+      if (v.gl > 0.25) {   // the attack glide: retune every block while it settles
+        v.gl *= v.gk; v.gr = Math.pow(2, v.gl / 1200);
+        for (let j = 0; j < n; j++) a1[j] = 2 * v.r[j] * Math.cos(v.w[j] * v.gr);
+      } else if (v.gr !== 1) { v.gr = 1; v.gl = 0; for (let j = 0; j < n; j++) a1[j] = 2 * v.r[j] * Math.cos(v.w[j]); }
       for (let k = 0; k < N; k++) {
         const i = v.i + k; if (i < 0) continue;
         let x = 0;

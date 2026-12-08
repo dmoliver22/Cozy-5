@@ -123,11 +123,11 @@ const SKINS=[
   {id:'copper',name:'Copper',acc:'#e0a46a',body:['#8a5a36','#4a2c18','#22120a'],hi:'rgba(255,220,180,.5)',glow:'#ffcf9a'},
   {id:'ember',name:'Ember',acc:'#c7a3ff',body:['#43395e','#231c36','#0f0b19'],hi:'rgba(220,200,255,.45)',glow:'#e0c6ff'},
 ];
-/* ===== voices: partial ratios, levels and decay scale; the body note under every strike ===== */
+/* ===== voices: partial ratios [ratio, level, decay scale, detune]; a detune splits the partial into a beating pair ===== */
 const VOICES={
-  pan:{modes:[[1,1,1],[2,.5,.6],[3,.3,.45],[4.15,.1,.25],[5.4,.06,.18],[6.8,.03,.12]],t60:f=>clamp(5.8*Math.sqrt(220/f),1.8,6.5),burst:[.0009,.0032],noise:{amt:.22,fc:2600,len:.006},body:.28},
-  kalimba:{modes:[[1,1,1],[6.27,.12,.08],[17.5,.03,.03],[2.9,.04,.12]],t60:f=>clamp(3.2*Math.sqrt(300/f),1.2,3.6),burst:[.0005,.0016],noise:{amt:.32,fc:4200,len:.004},body:.18},
-  tongue:{modes:[[1,1,1],[2.76,.1,.22],[5.4,.04,.1]],t60:f=>clamp(7*Math.sqrt(200/f),2.5,8),burst:[.0013,.0045],noise:{amt:.12,fc:1800,len:.008},body:.22},
+  pan:{modes:[[1,1,1,.0035],[2,.55,.62,.002],[3,.32,.42,.0015],[4.3,.09,.2,0],[5.65,.05,.14,0],[7.1,.028,.1,0],[8.6,.014,.06,0]],t60:f=>clamp(7.5*Math.sqrt(220/f),2.2,8.5),burst:[.0012,.0036],noise:{amt:.3,fc:1800,len:.011},body:.34,glide:22},
+  kalimba:{modes:[[1,1,1,0],[2.9,.05,.12,0],[6.27,.14,.08,0],[17.5,.03,.03,0]],t60:f=>clamp(3.4*Math.sqrt(300/f),1.2,3.8),burst:[.0005,.0016],noise:{amt:.36,fc:3800,len:.005},body:.2,glide:30},
+  tongue:{modes:[[1,1,1,.0025],[2.76,.12,.22,.0015],[5.4,.045,.1,0],[7.9,.015,.06,0]],t60:f=>clamp(8*Math.sqrt(200/f),2.5,9),burst:[.0014,.0048],noise:{amt:.14,fc:1500,len:.012},body:.26,glide:10},
 };
 const S={scale:SCALES[0],key:0,voice:'pan',skin:SKINS[0],names:false,snap:false,echo:0,wash:.35};
 const FIELD_ANGLES=[180,225,135,270,90,315,45,0];   // low note at the bottom, then alternating sides upward, highest at the top
@@ -157,80 +157,135 @@ function wake(){if(!ctx)buildAudio();if(ctx.state!=='running')ctx.resume();}
 function fieldHz(i){return mtof((i<0?S.scale.ding:S.scale.notes[i])+S.key);}
 function fieldName(i){const m=(i<0?S.scale.ding:S.scale.notes[i])+S.key;return NOTES[m%12]+(Math.floor(m/12)-1);}
 function bodyHz(){return clamp(mtof(S.scale.ding+S.key)/2,55,130);}
+const fieldPan=i=>i<0?0:Math.sin(FIELD_ANGLES[i]*Math.PI/180)*.55;
 // pos: 0 at the field's centre, 1 at its rim. force: 0.3 soft to 1 hard.
-function strikeMsg(i,pos,force,when){const V=VOICES[S.voice];const f=fieldHz(i);const t60=V.t60(f)*(i<0?1.25:1);
-  const modes=V.modes.map((m,k)=>({f:f*m[0],g:m[1]*(k===0?1-.38*pos:.5+.8*pos)*(k>2?.6+.4*force:1),t60:t60*m[2]}));
-  modes.push({f:bodyHz(),g:V.body*force,t60:.55});
-  const amp=(.22+.78*force)*(i<0?1.1:1);const burst=V.burst[1]+(V.burst[0]-V.burst[1])*force;
-  const pan=i<0?0:Math.sin(FIELD_ANGLES[i]*Math.PI/180)*.55;
-  return {type:'strike',id:i,modes,burst,amp,pan,noise:{amt:V.noise.amt*(.5+pos)*force,fc:V.noise.fc,len:V.noise.len},when};}
-function shellMsg(force,pan,when){return {type:'strike',id:'shell',modes:[{f:1150,g:.5,t60:.14},{f:1900,g:.35,t60:.1},{f:2750,g:.22,t60:.08},{f:bodyHz(),g:.35*force,t60:.5}],burst:.0007,amp:.3+.5*force,pan,noise:{amt:.8,fc:3400,len:.012},when};}
+// Centre hits favour the fundamental with a soft, dark thud; rim hits bring up the octave and fifth with a brighter click.
+// Every strike is a little different (tiny random drift in the partials), as it is on steel.
+function strikeMsg(i,pos,force,when){const V=VOICES[S.voice];const f=fieldHz(i);const t60=V.t60(f)*(i<0?1.3:1);const modes=[];
+  V.modes.forEach((m,k)=>{const fk=f*m[0]*(1+(Math.random()-.5)*.0008);const gk=m[1]*(k===0?1-.4*pos:.45+.9*pos)*(k>2?.5+.5*force:1)*(1+(Math.random()-.5)*.14);const tk=t60*m[2];
+    if(m[3])modes.push({f:fk*(1-m[3]),g:gk*.5,t60:tk},{f:fk*(1+m[3]),g:gk*.5,t60:tk*.85});else modes.push({f:fk,g:gk,t60:tk});});
+  modes.push({f:bodyHz(),g:V.body*(.4+.8*force),t60:.45});
+  const amp=(.38+.62*force)*(i<0?1.12:1);const burst=(V.burst[1]+(V.burst[0]-V.burst[1])*force)*(1.15-.35*pos);
+  return {type:'strike',id:i,modes,burst,amp,pan:fieldPan(i),glide:V.glide*force*force*(1-.3*pos),gtau:.08,noise:{amt:V.noise.amt*(.5+.8*pos)*force,fc:V.noise.fc*(.6+.9*pos),len:V.noise.len*(1.4-.7*pos)},when};}
+// the other fields ring along faintly when they share a partial with the note you struck
+function sympathy(i,force,when){const f=fieldHz(i);const V=VOICES[S.voice];let n=0;for(let j=-1;j<8&&n<3;j++){if(j===i)continue;const fj=fieldHz(j);const r=fj>f?fj/f:f/fj;if(![1,1.5,2,3].some(q=>Math.abs(r/q-1)<.012))continue;n++;
+  const t=V.t60(fj)*.6;send({type:'strike',id:j,modes:[{f:fj*.998,g:.5,t60:t},{f:fj*1.002,g:.5,t60:t},{f:fj*2,g:.25,t60:t*.4}],burst:.005,amp:(.03+.06*force)*(j<0?1.4:1),pan:fieldPan(j),noise:{amt:0,fc:1000,len:0},when});}}
+function shellMsg(force,pan,when,knock){const b=bodyHz();return knock
+  ?{type:'strike',id:'shell',modes:[{f:640,g:.5,t60:.2},{f:1150,g:.3,t60:.12},{f:b,g:.7*force,t60:.6},{f:b*2,g:.3*force,t60:.3}],burst:.0014,amp:.35+.5*force,pan,glide:12,gtau:.05,noise:{amt:.9,fc:1800,len:.016},when}
+  :{type:'strike',id:'shell',modes:[{f:1150,g:.5,t60:.14},{f:1900,g:.35,t60:.1},{f:2750,g:.22,t60:.08},{f:b,g:.4*force,t60:.5}],burst:.0007,amp:.3+.5*force,pan,noise:{amt:.8,fc:3400,len:.012},when};}
 function send(m){if(A&&A.synth)A.synth.port.postMessage(m);}
-function strike(i,pos,force,when,fromLoop){send(strikeMsg(i,pos,force,when));flash(i,force,when);if(!fromLoop)LOOP.onStrike({i,pos,force},when||ctx.currentTime);}
-function shell(force,pan,when,fromLoop){send(shellMsg(force,pan,when));flash('shell',force,when);if(!fromLoop)LOOP.onStrike({shell:true,force,pan},when||ctx.currentTime);}
-function damp(i){send({type:'damp',id:i});FL[i]=0;}
+function strike(i,pos,force,when,fromLoop){send(strikeMsg(i,pos,force,when));sympathy(i,force,when);flash(i,force,when);if(!fromLoop)LOOP.onStrike({i,pos,force},when||ctx.currentTime);}
+function shell(force,pan,ang,when,fromLoop,knock){send(shellMsg(force,pan,when,knock));flash('shell',force,when,ang);if(!fromLoop)LOOP.onStrike({shell:true,force,pan,ang,knock},when||ctx.currentTime);}
+function damp(i){send({type:'damp',id:i,t60:.22});FL[i]=0;}
 function dampAll(){send({type:'dampAll'});for(const k in FL)FL[k]=0;}
 
-/* ===== drawing ===== */
+/* ===== drawing: the pan fills the stage; light is the colour of the note ===== */
 const cv=$('#pan'),g2=cv.getContext('2d');let W=0,H=0,R=0,CX=0,CY=0,DPR=1,base=null;
 const FIELDS=[];   // {x,y,rx,ry,rot}
-const FL={},LV={},RIPPLES=[];
-function layout(){const st=$('.stage').getBoundingClientRect();const size=Math.floor(Math.min(st.width,st.height)-8);DPR=Math.min(2.5,window.devicePixelRatio||1);cv.width=size*DPR;cv.height=size*DPR;cv.style.width=size+'px';cv.style.height=size+'px';W=H=size;CX=CY=size/2;R=size*.46;
-  FIELDS.length=0;FIELD_ANGLES.forEach((a,i)=>{const t=(a-90)*Math.PI/180;const d=R*.66;const s=R*(.19-.012*i);FIELDS.push({x:CX+Math.cos(t)*d,y:CY+Math.sin(t)*d,rx:s*1.18,ry:s*.86,rot:t+Math.PI/2});});
-  FIELDS.ding={x:CX,y:CY,rx:R*.2,ry:R*.2,rot:0};base=null;}
+const FL={},LV={},WAVES=[],SPARKS=[],DUST=[];let lastHit=-1e9,idleT=0;
+const noteHue=i=>(((i<0?S.scale.ding:S.scale.notes[i])+S.key)%12)*30;
+const noteCol=(i,l,a)=>`hsla(${i==='shell'?40:noteHue(i)},${i==='shell'?30:85}%,${l}%,${a})`;
+function layout(){const st=$('.stage').getBoundingClientRect();W=Math.max(1,Math.floor(st.width));H=Math.max(1,Math.floor(st.height));DPR=Math.min(2,window.devicePixelRatio||1);cv.width=W*DPR;cv.height=H*DPR;cv.style.width=W+'px';cv.style.height=H+'px';CX=W/2;CY=H/2;R=Math.min(W,H)*.47;
+  FIELDS.length=0;FIELD_ANGLES.forEach((a,i)=>{const t=(a-90)*Math.PI/180;const d=R*.645;const s=R*(.205-.011*i);FIELDS.push({x:CX+Math.cos(t)*d,y:CY+Math.sin(t)*d,rx:s*1.18,ry:s*.86,rot:t+Math.PI/2});});
+  FIELDS.ding={x:CX,y:CY,rx:R*.22,ry:R*.22,rot:0};base=null;
+  DUST.length=0;for(let k=0;k<34;k++)DUST.push({x:Math.random()*W,y:Math.random()*H,r:.6+Math.random()*1.3,vx:(Math.random()-.5)*5,vy:-3-Math.random()*7,a:.12+Math.random()*.3,ph:Math.random()*6.3});}
 function drawBase(){const sk=S.skin;const c=document.createElement('canvas');c.width=cv.width;c.height=cv.height;const g=c.getContext('2d');g.scale(DPR,DPR);
+  // the table under the pan
+  const tbl=g.createRadialGradient(CX,CY,R*.9,CX,CY,R*2.2);tbl.addColorStop(0,'rgba(255,255,255,.045)');tbl.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=tbl;g.fillRect(0,0,W,H);
   // shadow and rim
-  g.save();g.shadowColor='rgba(0,0,0,.7)';g.shadowBlur=R*.22;g.shadowOffsetY=R*.05;g.fillStyle='#0b0908';g.beginPath();g.arc(CX,CY,R,0,Math.PI*2);g.fill();g.restore();
+  g.save();g.shadowColor='rgba(0,0,0,.75)';g.shadowBlur=R*.25;g.shadowOffsetY=R*.06;g.fillStyle='#0b0908';g.beginPath();g.arc(CX,CY,R,0,Math.PI*2);g.fill();g.restore();
   const body=g.createRadialGradient(CX-R*.35,CY-R*.45,R*.1,CX,CY,R);body.addColorStop(0,sk.body[0]);body.addColorStop(.55,sk.body[1]);body.addColorStop(1,sk.body[2]);
   g.fillStyle=body;g.beginPath();g.arc(CX,CY,R,0,Math.PI*2);g.fill();
-  // hammered brushed rings
-  g.save();g.globalAlpha=.08;g.strokeStyle='#fff';g.lineWidth=1;for(let r=R*.12;r<R;r+=R*.028){g.beginPath();g.arc(CX,CY,r,0,Math.PI*2);g.stroke();}g.restore();
+  g.save();g.beginPath();g.arc(CX,CY,R*.985,0,Math.PI*2);g.clip();
+  // hammer marks: hundreds of shallow dents, lit from the upper left
+  let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  for(let k=0;k<240;k++){const a=rnd()*Math.PI*2,rr=R*(.24+Math.sqrt(rnd())*.74);const x=CX+Math.cos(a)*rr,y=CY+Math.sin(a)*rr;const s=R*(.035+rnd()*.045);const hg=g.createRadialGradient(x+s*.25,y+s*.3,s*.1,x,y,s);hg.addColorStop(0,'rgba(0,0,0,.09)');hg.addColorStop(.75,'rgba(0,0,0,.015)');hg.addColorStop(.9,'rgba(255,255,255,.028)');hg.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=hg;g.beginPath();g.arc(x,y,s,0,Math.PI*2);g.fill();}
+  // brushed rings
+  g.globalAlpha=.07;g.strokeStyle='#fff';g.lineWidth=1;for(let r=R*.12;r<R;r+=R*.026){g.beginPath();g.arc(CX,CY,r,0,Math.PI*2);g.stroke();}g.globalAlpha=1;
   // soft light sweep
-  const sweep=g.createLinearGradient(CX-R,CY-R,CX+R,CY+R);sweep.addColorStop(0,'rgba(255,255,255,.14)');sweep.addColorStop(.45,'rgba(255,255,255,0)');sweep.addColorStop(1,'rgba(0,0,0,.25)');g.fillStyle=sweep;g.beginPath();g.arc(CX,CY,R,0,Math.PI*2);g.fill();
+  const sweep=g.createLinearGradient(CX-R,CY-R,CX+R,CY+R);sweep.addColorStop(0,'rgba(255,255,255,.16)');sweep.addColorStop(.45,'rgba(255,255,255,0)');sweep.addColorStop(1,'rgba(0,0,0,.3)');g.fillStyle=sweep;g.fillRect(CX-R,CY-R,R*2,R*2);
+  g.restore();
   // rim bevel
-  g.lineWidth=R*.035;g.strokeStyle='rgba(0,0,0,.45)';g.beginPath();g.arc(CX,CY,R-R*.018,0,Math.PI*2);g.stroke();g.lineWidth=1.5;g.strokeStyle=sk.hi;g.beginPath();g.arc(CX,CY,R-R*.04,Math.PI*1.1,Math.PI*1.9);g.stroke();
+  g.lineWidth=R*.035;g.strokeStyle='rgba(0,0,0,.5)';g.beginPath();g.arc(CX,CY,R-R*.018,0,Math.PI*2);g.stroke();g.lineWidth=1.5;g.strokeStyle=sk.hi;g.beginPath();g.arc(CX,CY,R-R*.04,Math.PI*1.1,Math.PI*1.9);g.stroke();
   // tone fields: a dimple with a lit far rim
-  const dimple=(f)=>{g.save();g.translate(f.x,f.y);g.rotate(f.rot);const rg=g.createRadialGradient(0,-f.ry*.25,f.ry*.1,0,0,f.rx);rg.addColorStop(0,'rgba(0,0,0,.55)');rg.addColorStop(.6,'rgba(0,0,0,.22)');rg.addColorStop(1,'rgba(255,255,255,.05)');
-    g.fillStyle=rg;g.beginPath();g.ellipse(0,0,f.rx,f.ry,0,0,Math.PI*2);g.fill();g.lineWidth=1.2;g.strokeStyle='rgba(0,0,0,.5)';g.stroke();g.strokeStyle=sk.hi;g.lineWidth=1;g.beginPath();g.ellipse(0,0,f.rx*.97,f.ry*.97,0,Math.PI*.15,Math.PI*.85);g.stroke();
-    // the flat tone area in the middle
-    const inner=g.createRadialGradient(0,0,0,0,0,f.rx*.55);inner.addColorStop(0,'rgba(255,255,255,.07)');inner.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=inner;g.beginPath();g.ellipse(0,0,f.rx*.55,f.ry*.55,0,0,Math.PI*2);g.fill();g.restore();};
+  const dimple=(f)=>{g.save();g.translate(f.x,f.y);g.rotate(f.rot);const rg=g.createRadialGradient(0,-f.ry*.25,f.ry*.1,0,0,f.rx);rg.addColorStop(0,'rgba(0,0,0,.6)');rg.addColorStop(.6,'rgba(0,0,0,.24)');rg.addColorStop(1,'rgba(255,255,255,.05)');
+    g.fillStyle=rg;g.beginPath();g.ellipse(0,0,f.rx,f.ry,0,0,Math.PI*2);g.fill();g.lineWidth=1.2;g.strokeStyle='rgba(0,0,0,.55)';g.stroke();g.strokeStyle=sk.hi;g.lineWidth=1;g.beginPath();g.ellipse(0,0,f.rx*.97,f.ry*.97,0,Math.PI*.15,Math.PI*.85);g.stroke();
+    const inner=g.createRadialGradient(0,0,0,0,0,f.rx*.55);inner.addColorStop(0,'rgba(255,255,255,.08)');inner.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=inner;g.beginPath();g.ellipse(0,0,f.rx*.55,f.ry*.55,0,0,Math.PI*2);g.fill();g.restore();};
   FIELDS.forEach(dimple);
   // the ding: a dome
-  g.save();const dg=g.createRadialGradient(CX-R*.06,CY-R*.08,R*.02,CX,CY,R*.2);dg.addColorStop(0,'rgba(255,255,255,.22)');dg.addColorStop(.7,'rgba(255,255,255,.02)');dg.addColorStop(1,'rgba(0,0,0,.35)');g.fillStyle=dg;g.beginPath();g.arc(CX,CY,R*.2,0,Math.PI*2);g.fill();g.lineWidth=1.2;g.strokeStyle='rgba(0,0,0,.45)';g.stroke();g.restore();
+  g.save();const dg=g.createRadialGradient(CX-R*.06,CY-R*.08,R*.02,CX,CY,R*.22);dg.addColorStop(0,'rgba(255,255,255,.24)');dg.addColorStop(.7,'rgba(255,255,255,.02)');dg.addColorStop(1,'rgba(0,0,0,.38)');g.fillStyle=dg;g.beginPath();g.arc(CX,CY,R*.22,0,Math.PI*2);g.fill();g.lineWidth=1.2;g.strokeStyle='rgba(0,0,0,.45)';g.stroke();g.restore();
   return c;}
-function flash(id,force,when){const d=when?Math.max(0,when-ctx.currentTime)*1000:0;const go=()=>{FL[id]=Math.max(FL[id]||0,.6+.4*force);const f=id==='shell'?null:(id<0?FIELDS.ding:FIELDS[id]);if(f)RIPPLES.push({x:f.x,y:f.y,r:f.rx*.4,max:f.rx*2.2,a:.55*force+.25,t:performance.now()});};d>4?setTimeout(go,d):go();}
+function flash(id,force,when,ang){const d=when?Math.max(0,when-ctx.currentTime)*1000:0;const go=()=>{const now=performance.now();lastHit=now;FL[id]=Math.max(FL[id]||0,.6+.4*force);
+    let x,y,r0;if(id==='shell'){x=CX+Math.cos(ang||0)*R*.97;y=CY+Math.sin(ang||0)*R*.97;r0=R*.04;}else{const f=id<0?FIELDS.ding:FIELDS[id];x=f.x;y=f.y;r0=f.rx*.5;}
+    WAVES.push({x,y,r0,max:R*(1.3+.6*force),a:.3+.5*force,id,t:now,dur:1100+500*force});
+    const n=Math.round((id==='shell'?3:6)+16*force);for(let k=0;k<n;k++){const a=Math.random()*Math.PI*2,sp=(30+Math.random()*90)*(.5+force),o=Math.random()*r0;SPARKS.push({x:x+Math.cos(a)*o,y:y+Math.sin(a)*o*.8,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-40-60*force,r:.8+Math.random()*1.8,life:.5+Math.random()*.6,age:0,id});}};
+  d>4?setTimeout(go,d):go();}
 function onLevels(lv){for(const k in lv)LV[k]=lv[k];}
+const energy=i=>Math.max(Math.min(1,Math.pow((LV[i]||0)*3,.6))*.75,FL[i]||0);
 let lastFrame=performance.now();
-function frame(){const now=performance.now(),dt=Math.min(.05,(now-lastFrame)/1000);lastFrame=now;if(!base)base=drawBase();const g=g2;g.setTransform(DPR,0,0,DPR,0,0);g.clearRect(0,0,W,H);g.drawImage(base,0,0,W,H);
-  const sk=S.skin;
-  // sustain glow from the engine's levels, strike flash on top
-  const glow=(f,amt)=>{if(amt<.01)return;g.save();g.translate(f.x,f.y);g.rotate(f.rot);const rg=g.createRadialGradient(0,0,0,0,0,f.rx*1.4);rg.addColorStop(0,sk.glow);rg.addColorStop(.5,sk.glow);rg.addColorStop(1,'rgba(0,0,0,0)');g.globalAlpha=Math.min(.85,amt);g.globalCompositeOperation='screen';g.fillStyle=rg;g.beginPath();g.ellipse(0,0,f.rx*1.4,f.ry*1.5,0,0,Math.PI*2);g.fill();g.restore();};
-  for(let i=-1;i<8;i++){const f=i<0?FIELDS.ding:FIELDS[i];const lv=Math.min(1,Math.pow((LV[i]||0)*3,.6));const fl=FL[i]||0;glow(f,Math.max(lv*.5,fl));FL[i]=fl*Math.exp(-dt*5);LV[i]=(LV[i]||0)*Math.exp(-dt*2.5);}
-  if(FL.shell>.01){g.save();g.globalAlpha=FL.shell*.25;g.lineWidth=R*.05;g.strokeStyle=sk.glow;g.beginPath();g.arc(CX,CY,R-R*.03,0,Math.PI*2);g.stroke();g.restore();FL.shell*=Math.exp(-dt*7);}
-  for(let k=RIPPLES.length-1;k>=0;k--){const rp=RIPPLES[k];const p=(now-rp.t)/700;if(p>=1){RIPPLES.splice(k,1);continue;}const r=rp.r+(rp.max-rp.r)*Math.pow(p,.6);g.save();g.globalAlpha=rp.a*(1-p);g.strokeStyle=sk.glow;g.lineWidth=2.2*(1-p)+.4;g.beginPath();g.arc(rp.x,rp.y,r,0,Math.PI*2);g.stroke();g.restore();}
-  if(S.names){g.save();g.fillStyle='rgba(255,255,255,.72)';g.font=`600 ${Math.round(R*.075)}px ${getComputedStyle(document.body).getPropertyValue('--body')}`;g.textAlign='center';g.textBaseline='middle';for(let i=-1;i<8;i++){const f=i<0?FIELDS.ding:FIELDS[i];g.fillText(fieldName(i),f.x,f.y+(i<0?0:f.ry*.05));}g.restore();}
-  // the loop ring
-  if(LOOP.state==='play'||LOOP.state==='dub'||LOOP.state==='rec'){const t=ctx.currentTime;const ph=LOOP.state==='rec'?Math.min(1,(t-LOOP.start)/LOOP.maxLen):((t-LOOP.start)%LOOP.len+LOOP.len)%LOOP.len/LOOP.len;
-    g.save();g.lineWidth=3;g.strokeStyle='rgba(255,255,255,.1)';g.beginPath();g.arc(CX,CY,R+6,0,Math.PI*2);g.stroke();g.strokeStyle=LOOP.state==='rec'?getComputedStyle(document.body).getPropertyValue('--rec'):LOOP.state==='dub'?sk.acc:getComputedStyle(document.body).getPropertyValue('--good');g.lineCap='round';g.beginPath();g.arc(CX,CY,R+6,-Math.PI/2,-Math.PI/2+ph*Math.PI*2);g.stroke();g.restore();}
+function frame(){const now=performance.now(),dt=Math.min(.05,(now-lastFrame)/1000);lastFrame=now;if(!base)base=drawBase();const g=g2;g.setTransform(DPR,0,0,DPR,0,0);g.clearRect(0,0,W,H);
+  const sk=S.skin;const idle=(now-lastHit)/1000;const cssBody=getComputedStyle(document.body);
+  // light spilling onto the table from whatever is ringing
+  g.save();g.globalCompositeOperation='lighter';
+  for(let i=-1;i<8;i++){const amt=energy(i);if(amt<.02)continue;const f=i<0?FIELDS.ding:FIELDS[i];const ang=Math.atan2(f.y-CY,f.x-CX);const bx=i<0?CX:CX+Math.cos(ang)*R*1.02,by=i<0?CY:CY+Math.sin(ang)*R*1.02;
+    const rr=R*(i<0?1.9:1.35);const rg=g.createRadialGradient(bx,by,R*.15,bx,by,rr);rg.addColorStop(0,noteCol(i,58,.3*amt));rg.addColorStop(1,noteCol(i,58,0));g.fillStyle=rg;g.fillRect(bx-rr,by-rr,rr*2,rr*2);}
+  // dust drifting in that light
+  for(const d of DUST){d.ph+=dt;d.x+=(d.vx+Math.sin(d.ph)*6)*dt;d.y+=d.vy*dt;if(d.y<-4){d.y=H+4;d.x=Math.random()*W;}if(d.x<-4)d.x=W+4;if(d.x>W+4)d.x=-4;g.globalAlpha=d.a*(.6+.4*Math.sin(d.ph*1.7));g.fillStyle='#fff';g.beginPath();g.arc(d.x,d.y,d.r,0,Math.PI*2);g.fill();}
+  g.restore();
+  g.drawImage(base,0,0,W,H);
+  // the fields glow in the colour of their note while they ring
+  g.save();g.globalCompositeOperation='screen';
+  for(let i=-1;i<8;i++){const f=i<0?FIELDS.ding:FIELDS[i];const amt=energy(i);if(amt>=.01){g.save();g.translate(f.x,f.y);g.rotate(f.rot);const rg=g.createRadialGradient(0,0,0,0,0,f.rx*1.5);rg.addColorStop(0,noteCol(i,80,Math.min(.95,amt)));rg.addColorStop(.45,noteCol(i,66,Math.min(.8,amt*.8)));rg.addColorStop(1,noteCol(i,60,0));g.fillStyle=rg;g.beginPath();g.ellipse(0,0,f.rx*1.5,f.ry*1.6,0,0,Math.PI*2);g.fill();
+      g.lineWidth=1.6;g.strokeStyle=noteCol(i,85,Math.min(1,amt));g.beginPath();g.ellipse(0,0,f.rx*.97,f.ry*.97,0,0,Math.PI*2);g.stroke();g.restore();}
+    FL[i]=(FL[i]||0)*Math.exp(-dt*4.5);LV[i]=(LV[i]||0)*Math.exp(-dt*2.5);}
+  g.restore();
+  // waves crossing the steel, the rim breathing, a slow highlight drifting over the surface
+  g.save();g.beginPath();g.arc(CX,CY,R*.985,0,Math.PI*2);g.clip();g.globalCompositeOperation='screen';
+  for(let k=WAVES.length-1;k>=0;k--){const wv=WAVES[k];const p=(now-wv.t)/wv.dur;if(p>=1){WAVES.splice(k,1);continue;}const r=wv.r0+(wv.max-wv.r0)*Math.pow(p,.55);
+    for(let m=0;m<3;m++){const rr=r*(1-m*.09);if(rr<=0)continue;g.globalAlpha=wv.a*(1-p)*(1-m*.3);g.strokeStyle=noteCol(wv.id,78,1);g.lineWidth=(3-m*.7)*(1-p)+.5;g.beginPath();g.arc(wv.x,wv.y,rr,0,Math.PI*2);g.stroke();}}
+  g.globalAlpha=1;
+  if(FL.shell>.01){g.globalAlpha=FL.shell*.3;g.lineWidth=R*.05;g.strokeStyle=sk.glow;g.beginPath();g.arc(CX,CY,R-R*.03,0,Math.PI*2);g.stroke();FL.shell*=Math.exp(-dt*7);g.globalAlpha=1;}
+  const sa=now/9000;const sx=CX+Math.cos(sa)*R*.55,sy=CY+Math.sin(sa*1.37)*R*.55;const sp=g.createRadialGradient(sx,sy,0,sx,sy,R*.8);sp.addColorStop(0,'rgba(255,255,255,.085)');sp.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=sp;g.fillRect(CX-R,CY-R,R*2,R*2);
+  g.globalAlpha=.07+.05*Math.sin(now/1400);g.lineWidth=2;g.strokeStyle=sk.glow;g.beginPath();g.arc(CX,CY,R*.965,0,Math.PI*2);g.stroke();
+  g.restore();
+  // an untouched pan invites: a slow pulse from the ding every few seconds
+  if(idle>4&&LOOP.state==='idle'&&now-idleT>2800){idleT=now;WAVES.push({x:CX,y:CY,r0:R*.2,max:R*1.05,a:.2,id:-1,t:now,dur:2000});}
+  // sparks
+  g.save();g.globalCompositeOperation='lighter';
+  for(let k=SPARKS.length-1;k>=0;k--){const s=SPARKS[k];s.age+=dt;if(s.age>=s.life){SPARKS.splice(k,1);continue;}s.vy+=110*dt;s.vx*=1-dt*1.5;s.x+=s.vx*dt;s.y+=s.vy*dt;const p=1-s.age/s.life;g.globalAlpha=p;g.fillStyle=noteCol(s.id,74,1);g.beginPath();g.arc(s.x,s.y,s.r*p+.3,0,Math.PI*2);g.fill();}
+  g.restore();
+  if(S.names){g.save();g.fillStyle='rgba(255,255,255,.75)';g.font=`600 ${Math.round(R*.072)}px ${cssBody.getPropertyValue('--body')}`;g.textAlign='center';g.textBaseline='middle';for(let i=-1;i<8;i++){const f=i<0?FIELDS.ding:FIELDS[i];g.fillText(fieldName(i),f.x,f.y+(i<0?0:f.ry*.05));}g.restore();}
+  // the loop ring: beads where the notes sit, a comet for the playhead
+  if(LOOP.state==='play'||LOOP.state==='dub'||LOOP.state==='rec'){const t=ctx.currentTime;const rec=LOOP.state==='rec';const ph=rec?Math.min(1,(t-LOOP.start)/LOOP.maxLen):((t-LOOP.start)%LOOP.len+LOOP.len)%LOOP.len/LOOP.len;const rr=R+Math.min(10,R*.055);
+    const col=rec?cssBody.getPropertyValue('--rec'):LOOP.state==='dub'?sk.acc:cssBody.getPropertyValue('--good');
+    g.save();g.lineWidth=3;g.strokeStyle='rgba(255,255,255,.08)';g.beginPath();g.arc(CX,CY,rr,0,Math.PI*2);g.stroke();
+    if(!rec){const layers=LOOP.cur.length?[...LOOP.layers,LOOP.cur]:LOOP.layers;for(const layer of layers)for(const e of layer){const q=((e.at%LOOP.len)+LOOP.len)%LOOP.len/LOOP.len;const a=-Math.PI/2+q*Math.PI*2;const lit=((ph-q)%1+1)%1<.07;g.globalAlpha=lit?1:.55;g.fillStyle=noteCol(e.ev.shell?'shell':e.ev.i,lit?85:65,1);g.beginPath();g.arc(CX+Math.cos(a)*rr,CY+Math.sin(a)*rr,lit?4:2.3,0,Math.PI*2);g.fill();}}
+    g.globalAlpha=1;g.lineCap='round';g.strokeStyle=col;for(let m=0;m<7;m++){g.globalAlpha=.9-m*.13;g.lineWidth=3.5-m*.4;const a1=-Math.PI/2+(ph-.012*(m+1))*Math.PI*2,a2=-Math.PI/2+(ph-.012*m)*Math.PI*2;g.beginPath();g.arc(CX,CY,rr,a1,a2);g.stroke();}
+    if(rec){g.globalAlpha=1;g.lineWidth=3;g.beginPath();g.arc(CX,CY,rr,-Math.PI/2,-Math.PI/2+ph*Math.PI*2);g.stroke();}
+    g.restore();}
   requestAnimationFrame(frame);}
 
-/* ===== touch ===== */
+/* ===== touch: every touch on the stage does something ===== */
 const PT=new Map();
-function hit(x,y){const dc=Math.hypot(x-CX,y-CY);if(dc>R*1.02)return null;if(dc<R*.2)return {i:-1,pos:dc/(R*.2)};
-  let best=null;for(let i=0;i<8;i++){const f=FIELDS[i];const dx=x-f.x,dy=y-f.y;const c=Math.cos(-f.rot),s=Math.sin(-f.rot);const u=(dx*c-dy*s)/f.rx,v=(dx*s+dy*c)/f.ry;const d=Math.hypot(u,v);if(d<1.28&&(!best||d<best.pos))best={i,pos:Math.min(1,d)};}
-  return best||{shell:true,pan:(x-CX)/R};}
-function forceOf(e){const w=Math.max(e.width||0,e.height||0);if(w<=1)return .75;return clamp((w-6)/34,.35,1);}
+// Inside the pan the nearest field takes the hit, so a thumb that lands between two dimples still plays. Only the
+// outermost band is the shell. Off the pan is a knock on the rim.
+function hit(x,y){const dc=Math.hypot(x-CX,y-CY);const pan=clamp((x-CX)/R,-1,1),ang=Math.atan2(y-CY,x-CX);
+  if(dc<R*.22)return {i:-1,pos:dc/(R*.22)};
+  if(dc>R*1.06)return {shell:true,knock:true,pan,ang};
+  let best=null;for(let i=0;i<8;i++){const f=FIELDS[i];const dx=x-f.x,dy=y-f.y;const c=Math.cos(-f.rot),s=Math.sin(-f.rot);const u=(dx*c-dy*s)/f.rx,v=(dx*s+dy*c)/f.ry;const d=Math.hypot(u,v);if(!best||d<best.d)best={i,d};}
+  if(dc<=R*.9||best.d<1.35)return {i:best.i,pos:Math.min(1,best.d/1.1)};
+  return {shell:true,pan,ang};}
+function forceOf(e){const w=Math.max(e.width||0,e.height||0);if(e.pointerType!=='touch'||w<=1)return .8;return clamp(.5+(w-16)/36,.45,1);}
 cv.addEventListener('pointerdown',e=>{e.preventDefault();wake();cv.setPointerCapture(e.pointerId);const r=cv.getBoundingClientRect();const x=e.clientX-r.left,y=e.clientY-r.top;
-  const w=Math.max(e.width||0,e.height||0);if(w>=46){dampAll();PT.set(e.pointerId,{palm:true});return;}   // a flat hand mutes the pan
-  const h=hit(x,y);if(!h)return;const force=forceOf(e);const p={x,y,t:performance.now(),h,moved:false,timer:null};PT.set(e.pointerId,p);
-  if(h.shell){shell(force,h.pan);return;}
-  strike(h.i,h.pos,force);
-  p.timer=setTimeout(()=>{if(PT.get(e.pointerId)===p&&!p.moved)damp(h.i);},190);   // hold still on a field and it damps
+  const w=Math.max(e.width||0,e.height||0);if(e.pointerType==='touch'&&w>=70){dampAll();PT.set(e.pointerId,{palm:true});return;}   // a flat hand mutes the pan
+  const h=hit(x,y);const force=forceOf(e);const p={x,y,t:performance.now(),h,moved:false,timer:null};PT.set(e.pointerId,p);
+  if(h.shell){shell(force,h.pan,h.ang,undefined,false,h.knock);}
+  else{strike(h.i,h.pos,force);p.timer=setTimeout(()=>{if(PT.get(e.pointerId)===p&&!p.moved)damp(h.i);},260);}   // rest a finger on a field and it damps
   if(navigator.vibrate)try{navigator.vibrate(4);}catch(err){}});
 cv.addEventListener('pointermove',e=>{const p=PT.get(e.pointerId);if(!p||p.palm)return;const r=cv.getBoundingClientRect();const x=e.clientX-r.left,y=e.clientY-r.top;
   if(!p.moved&&Math.hypot(x-p.x,y-p.y)>9){p.moved=true;clearTimeout(p.timer);}
-  if(!p.moved)return;const h=hit(x,y);if(h&&!h.shell&&(p.h.shell||h.i!==p.h.i)){p.h=h;strike(h.i,h.pos,.55);}   // brush across fields for a roll
-  else if(h&&h.shell&&!p.h.shell){p.h=h;}});
+  if(!p.moved)return;const h=hit(x,y);if(!h.shell&&(p.h.shell||h.i!==p.h.i)){p.h=h;strike(h.i,h.pos,.55);}   // brush across fields for a roll
+  else if(h.shell&&!p.h.shell){p.h=h;}});
 const up=e=>{const p=PT.get(e.pointerId);if(!p)return;clearTimeout(p.timer);PT.delete(e.pointerId);};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 
@@ -252,7 +307,7 @@ const LOOP={state:'idle',start:0,len:0,maxLen:24,layers:[],cur:[],schedT:0,timer
     for(const layer of this.layers)for(const e of layer){let at=S.snap?Math.round(e.at/q)*q:e.at;at=((at%this.len)+this.len)%this.len;let k=Math.ceil((this.schedT-this.start-at)/this.len);let t=this.start+k*this.len+at;
       while(t<=hor){if(t>this.schedT)this.play(e.ev,t);t+=this.len;}}
     this.schedT=hor;},
-  play(ev,t){if(ev.shell)shell(ev.force,ev.pan,t,true);else strike(ev.i,ev.pos,ev.force,t,true);}};
+  play(ev,t){if(ev.shell)shell(ev.force,ev.pan,ev.ang,t,true,ev.knock);else strike(ev.i,ev.pos,ev.force,t,true);}};
 function ui(){const b=$('#rec');b.className='rec '+({idle:'',armed:'armed','rec':'rec-on',play:'play',dub:'dub'})[LOOP.state];b.querySelector('span').textContent={idle:'REC',armed:'WAITING',rec:'SET LOOP',play:'OVERDUB',dub:'KEEP'}[LOOP.state];
   const n=LOOP.layers.length;$('#layers').textContent=LOOP.state==='idle'?'TAP REC, THEN PLAY':LOOP.state==='armed'?'PLAY TO START':LOOP.state==='rec'?'TAP TO SET LENGTH':n+(n===1?' LAYER':' LAYERS')+' · '+LOOP.len.toFixed(1)+'S';}
 
