@@ -138,9 +138,11 @@ function makeIR(c,len){const sr=c.sampleRate,n=Math.ceil(sr*len),b=c.createBuffe
 function buildAudio(){
   ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
   try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch(e){}   // iOS: play through the ringer switch
-  const master=ctx.createGain();master.gain.value=.9;
-  const comp=ctx.createDynamicsCompressor();comp.threshold.value=-9;comp.knee.value=10;comp.ratio.value=5;comp.attack.value=.004;comp.release.value=.2;
-  const out=ctx.createGain();out.gain.value=.95;master.connect(comp);comp.connect(out);out.connect(ctx.destination);
+  const master=ctx.createGain();master.gain.value=.55;
+  // gentle glue, then a fast limiter so a nine-note chord cannot clip and a soft note is not squashed under ringing tails
+  const comp=ctx.createDynamicsCompressor();comp.threshold.value=-12;comp.knee.value=20;comp.ratio.value=2;comp.attack.value=.005;comp.release.value=.15;
+  const lim=ctx.createDynamicsCompressor();lim.threshold.value=-1.5;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=.0005;lim.release.value=.06;
+  const out=ctx.createGain();out.gain.value=.9;master.connect(comp);comp.connect(lim);lim.connect(out);out.connect(ctx.destination);
   const dlyIn=ctx.createGain();dlyIn.gain.value=0;const delay=ctx.createDelay(2);delay.delayTime.value=.38;const fb=ctx.createGain();fb.gain.value=.38;const dlp=ctx.createBiquadFilter();dlp.type='lowpass';dlp.frequency.value=2600;
   master.connect(dlyIn);dlyIn.connect(delay);delay.connect(dlp);dlp.connect(fb);fb.connect(delay);dlp.connect(comp);
   const rvIn=ctx.createGain();rvIn.gain.value=0;const rv=ctx.createConvolver();rv.buffer=makeIR(ctx,3.4);master.connect(rvIn);rvIn.connect(rv);rv.connect(comp);
@@ -176,13 +178,18 @@ function shellMsg(force,pan,when,knock){const b=bodyHz();return knock
 function send(m){if(A&&A.synth)A.synth.port.postMessage(m);}
 function strike(i,pos,force,when,fromLoop){send(strikeMsg(i,pos,force,when));sympathy(i,force,when);flash(i,force,when);if(!fromLoop)LOOP.onStrike({i,pos,force},when||ctx.currentTime);}
 function shell(force,pan,ang,when,fromLoop,knock){send(shellMsg(force,pan,when,knock));flash('shell',force,when,ang);if(!fromLoop)LOOP.onStrike({shell:true,force,pan,ang,knock},when||ctx.currentTime);}
-function damp(i){send({type:'damp',id:i,t60:.22});FL[i]=0;}
+function damp(i,t60){send({type:'damp',id:i,t60:t60||.22});FL[i]=0;}
 function dampAll(){send({type:'dampAll'});for(const k in FL)FL[k]=0;}
+const BEND={pan:70,tongue:50,kalimba:25};   // cents a pressing hand can pull a note flat
+function bend(i,amt){send({type:'bend',id:i,cents:-amt*BEND[S.voice],k:1-.55*amt});BENT[i]=amt;}
+function release(i){send({type:'release',id:i});BENT[i]=0;}
+// a hand sliding over the steel: a soft whisper, brighter the faster it moves
+function rub(amt,pan,x,y){send({type:'strike',id:'rub',modes:[{f:900+1400*amt,g:.3,t60:.04},{f:3200,g:.15,t60:.03}],burst:.001,amp:.04+.14*amt,pan,noise:{amt:1,fc:1200+2600*amt,len:.05}});TRAIL.push({x,y,t:performance.now(),a:.25+.5*amt});}
 
 /* ===== drawing: the pan fills the stage; light is the colour of the note ===== */
 const cv=$('#pan'),g2=cv.getContext('2d');let W=0,H=0,R=0,CX=0,CY=0,DPR=1,base=null;
 const FIELDS=[];   // {x,y,rx,ry,rot}
-const FL={},LV={},WAVES=[],SPARKS=[],DUST=[];let lastHit=-1e9,idleT=0;
+const FL={},LV={},BENT={},WAVES=[],SPARKS=[],DUST=[],TRAIL=[];let lastHit=-1e9,idleT=0;
 const noteHue=i=>(((i<0?S.scale.ding:S.scale.notes[i])+S.key)%12)*30;
 const noteCol=(i,l,a)=>`hsla(${i==='shell'?40:noteHue(i)},${i==='shell'?30:85}%,${l}%,${a})`;
 function layout(){const st=$('.stage').getBoundingClientRect();W=Math.max(1,Math.floor(st.width));H=Math.max(1,Math.floor(st.height));DPR=Math.min(2,window.devicePixelRatio||1);cv.width=W*DPR;cv.height=H*DPR;cv.style.width=W+'px';cv.style.height=H+'px';CX=W/2;CY=H/2;R=Math.min(W,H)*.47;
@@ -235,7 +242,7 @@ function frame(){const now=performance.now(),dt=Math.min(.05,(now-lastFrame)/100
   g.drawImage(base,0,0,W,H);
   // the fields glow in the colour of their note while they ring
   g.save();g.globalCompositeOperation='screen';
-  for(let i=-1;i<8;i++){const f=i<0?FIELDS.ding:FIELDS[i];const amt=energy(i);if(amt>=.01){g.save();g.translate(f.x,f.y);g.rotate(f.rot);const rg=g.createRadialGradient(0,0,0,0,0,f.rx*1.5);rg.addColorStop(0,noteCol(i,80,Math.min(.95,amt)));rg.addColorStop(.45,noteCol(i,66,Math.min(.8,amt*.8)));rg.addColorStop(1,noteCol(i,60,0));g.fillStyle=rg;g.beginPath();g.ellipse(0,0,f.rx*1.5,f.ry*1.6,0,0,Math.PI*2);g.fill();
+  for(let i=-1;i<8;i++){const f=i<0?FIELDS.ding:FIELDS[i];const amt=energy(i)*(1-.4*(BENT[i]||0));if(amt>=.01){g.save();g.translate(f.x,f.y);g.rotate(f.rot);if(BENT[i])g.scale(1,1-.25*BENT[i]);const rg=g.createRadialGradient(0,0,0,0,0,f.rx*1.5);rg.addColorStop(0,noteCol(i,80,Math.min(.95,amt)));rg.addColorStop(.45,noteCol(i,66,Math.min(.8,amt*.8)));rg.addColorStop(1,noteCol(i,60,0));g.fillStyle=rg;g.beginPath();g.ellipse(0,0,f.rx*1.5,f.ry*1.6,0,0,Math.PI*2);g.fill();
       g.lineWidth=1.6;g.strokeStyle=noteCol(i,85,Math.min(1,amt));g.beginPath();g.ellipse(0,0,f.rx*.97,f.ry*.97,0,0,Math.PI*2);g.stroke();g.restore();}
     FL[i]=(FL[i]||0)*Math.exp(-dt*4.5);LV[i]=(LV[i]||0)*Math.exp(-dt*2.5);}
   g.restore();
@@ -250,8 +257,9 @@ function frame(){const now=performance.now(),dt=Math.min(.05,(now-lastFrame)/100
   g.restore();
   // an untouched pan invites: a slow pulse from the ding every few seconds
   if(idle>4&&LOOP.state==='idle'&&now-idleT>2800){idleT=now;WAVES.push({x:CX,y:CY,r0:R*.2,max:R*1.05,a:.2,id:-1,t:now,dur:2000});}
-  // sparks
+  // the whisper trail of a sliding hand, then sparks
   g.save();g.globalCompositeOperation='lighter';
+  for(let k=TRAIL.length-1;k>=0;k--){const tr=TRAIL[k];const p=(now-tr.t)/500;if(p>=1){TRAIL.splice(k,1);continue;}g.globalAlpha=tr.a*(1-p);g.fillStyle=sk.glow;g.beginPath();g.arc(tr.x,tr.y,5+14*p,0,Math.PI*2);g.fill();}
   for(let k=SPARKS.length-1;k>=0;k--){const s=SPARKS[k];s.age+=dt;if(s.age>=s.life){SPARKS.splice(k,1);continue;}s.vy+=110*dt;s.vx*=1-dt*1.5;s.x+=s.vx*dt;s.y+=s.vy*dt;const p=1-s.age/s.life;g.globalAlpha=p;g.fillStyle=noteCol(s.id,74,1);g.beginPath();g.arc(s.x,s.y,s.r*p+.3,0,Math.PI*2);g.fill();}
   g.restore();
   if(S.names){g.save();g.fillStyle='rgba(255,255,255,.75)';g.font=`600 ${Math.round(R*.072)}px ${cssBody.getPropertyValue('--body')}`;g.textAlign='center';g.textBaseline='middle';for(let i=-1;i<8;i++){const f=i<0?FIELDS.ding:FIELDS[i];g.fillText(fieldName(i),f.x,f.y+(i<0?0:f.ry*.05));}g.restore();}
@@ -278,15 +286,20 @@ function hit(x,y){const dc=Math.hypot(x-CX,y-CY);const pan=clamp((x-CX)/R,-1,1),
 function forceOf(e){const w=Math.max(e.width||0,e.height||0);if(e.pointerType!=='touch'||w<=1)return .8;return clamp(.5+(w-16)/36,.45,1);}
 cv.addEventListener('pointerdown',e=>{e.preventDefault();wake();cv.setPointerCapture(e.pointerId);const r=cv.getBoundingClientRect();const x=e.clientX-r.left,y=e.clientY-r.top;
   const w=Math.max(e.width||0,e.height||0);if(e.pointerType==='touch'&&w>=70){dampAll();PT.set(e.pointerId,{palm:true});return;}   // a flat hand mutes the pan
-  const h=hit(x,y);const force=forceOf(e);const p={x,y,t:performance.now(),h,moved:false,timer:null};PT.set(e.pointerId,p);
+  const h=hit(x,y);const force=forceOf(e);const now=performance.now();const p={x,y,t:now,h,moved:false,timer:null,owned:h.shell?null:h.i,bent:0,laid:null,choked:false,lx:x,ly:y,lt:now,spd:0,rubT:0};PT.set(e.pointerId,p);
   if(h.shell){shell(force,h.pan,h.ang,undefined,false,h.knock);}
-  else{strike(h.i,h.pos,force);p.timer=setTimeout(()=>{if(PT.get(e.pointerId)===p&&!p.moved)damp(h.i);},260);}   // rest a finger on a field and it damps
+  else{strike(h.i,h.pos,force);p.timer=setTimeout(()=>{if(PT.get(e.pointerId)===p&&!p.moved){p.choked=true;damp(h.i,.5);}},300);}   // a finger that stays on the field chokes it; lift and what is left rings on
   if(navigator.vibrate)try{navigator.vibrate(4);}catch(err){}});
-cv.addEventListener('pointermove',e=>{const p=PT.get(e.pointerId);if(!p||p.palm)return;const r=cv.getBoundingClientRect();const x=e.clientX-r.left,y=e.clientY-r.top;
+cv.addEventListener('pointermove',e=>{const p=PT.get(e.pointerId);if(!p||p.palm)return;const r=cv.getBoundingClientRect();const x=e.clientX-r.left,y=e.clientY-r.top;const now=performance.now();
+  const spd=Math.hypot(x-p.lx,y-p.ly)/Math.max(1,now-p.lt)*1000;p.spd=p.spd*.5+spd*.5;p.lx=x;p.ly=y;p.lt=now;
   if(!p.moved&&Math.hypot(x-p.x,y-p.y)>9){p.moved=true;clearTimeout(p.timer);}
-  if(!p.moved)return;const h=hit(x,y);if(!h.shell&&(p.h.shell||h.i!==p.h.i)){p.h=h;strike(h.i,h.pos,.55);}   // brush across fields for a roll
-  else if(h.shell&&!p.h.shell){p.h=h;}});
-const up=e=>{const p=PT.get(e.pointerId);if(!p)return;clearTimeout(p.timer);PT.delete(e.pointerId);};
+  if(!p.moved)return;const h=hit(x,y);
+  if(p.spd>650){if(!h.shell&&(p.h.shell||h.i!==p.h.i)){p.h=h;if(p.owned!==null&&p.owned!==h.i){release(p.owned);}strike(h.i,h.pos,.55);p.owned=h.i;p.x=x;p.y=y;p.bent=0;}return;}   // a flick across the fields is a roll
+  // a hand sliding on the steel: it bends the note it struck, lays over other ringing fields and mutes them, and whispers
+  if(p.owned!==null){const amt=clamp((Math.hypot(x-p.x,y-p.y)-9)/(R*.45),0,1);if(Math.abs(amt-p.bent)>.02){p.bent=amt;bend(p.owned,amt);}}
+  if(!h.shell&&h.i!==p.owned&&h.i!==p.laid){p.laid=h.i;damp(h.i,.3);}
+  if(now-p.rubT>45&&p.spd>30){p.rubT=now;rub(Math.min(1,p.spd/900),clamp((x-CX)/R,-1,1),x,y);}});
+const up=e=>{const p=PT.get(e.pointerId);if(!p)return;clearTimeout(p.timer);PT.delete(e.pointerId);if(!p.palm&&p.owned!==null&&(p.bent>0||p.choked))release(p.owned);};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 
 /* ===== the looper: it records strikes, not audio, so layers follow the voice and the scale ===== */
