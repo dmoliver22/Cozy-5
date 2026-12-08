@@ -626,7 +626,7 @@ function renderLayers(){
   const el=$('#layerList');let h='';
   TAKES.forEach((t,i)=>{const inst=INST[t.inst]||INST.drums;const v=Math.round((t.vol===undefined?1:t.vol)*100);
     h+='<div class="lchip'+(t.mute?' mute':'')+'" role="button" data-i="'+i+'" style="--c:var('+inst.css+');--v:'+v+'%"><i></i>'+inst.name+'<span class="m">'+(t.mute?'OFF':(v<100?v:''))+'</span></div>';});
-  if(PENDING){const inst=INST[PENDING.inst]||INST.drums;h+='<div class="lchip pending" style="--c:var('+inst.css+')"><i></i>'+(T.open?'NEW LOOP':'NEW')+'</div>';}
+  if(PENDING){const inst=INST[PENDING.inst]||INST.drums;h+='<div class="lchip pending" style="--c:var('+inst.css+')"><i></i>'+(T.open?'FIRST':'NEW')+'</div>';}
   if(!TAKES.length&&!PENDING)h+='<div class="empty">Each loop you keep shows up here as a ring. Tap to mute, drag to set its level.</div>';
   el.innerHTML=h;
   $$('.lchip[data-i]',el).forEach(chip=>{let pid=null,x0=0,moved=false;const t=TAKES[+chip.dataset.i];
