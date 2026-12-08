@@ -150,12 +150,14 @@ function buildAudio(){
   const lofiLp=ctx.createBiquadFilter();lofiLp.type='lowpass';lofiLp.frequency.value=19000;lofiLp.Q.value=.7;
   const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=19000;lp.Q.value=.7;
   const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=20;hp.Q.value=.7;
-  const drive=ctx.createGain();drive.gain.value=1;const crush=ctx.createWaveShaper();crush.oversample='none';
+  const crushIn=ctx.createGain(),crushOut=ctx.createGain();const crushLp=ctx.createBiquadFilter();crushLp.type='lowpass';crushLp.frequency.value=19000;crushLp.Q.value=.8;
+  const drive=ctx.createGain();drive.gain.value=1;const crush=ctx.createWaveShaper();crush.oversample='none';   // fallback when AudioWorklet is missing
+  crushIn.connect(drive);drive.connect(crush);crush.connect(crushLp);crushLp.connect(crushOut);
   const gate=ctx.createGain();gate.gain.value=1;
   const comp=ctx.createDynamicsCompressor();comp.threshold.value=-10;comp.knee.value=8;comp.ratio.value=4;comp.attack.value=.004;comp.release.value=.15;
   const sat=ctx.createWaveShaper();sat.curve=satCurve(1.3);sat.oversample='2x';
   const out=ctx.createGain();out.gain.value=.95;
-  master.connect(lofiLp);lofiLp.connect(lp);lp.connect(hp);hp.connect(drive);drive.connect(crush);crush.connect(gate);gate.connect(comp);comp.connect(sat);sat.connect(out);out.connect(ctx.destination);
+  master.connect(lofiLp);lofiLp.connect(lp);lp.connect(hp);hp.connect(crushIn);crushOut.connect(gate);gate.connect(comp);comp.connect(sat);sat.connect(out);out.connect(ctx.destination);
   const live=ctx.createGain();live.connect(master);                 // the track, ducked while a replay pad takes over
   const trkGain=ctx.createGain();trkGain.connect(live);
   const fxBus=ctx.createGain();fxBus.connect(master);               // replays: stutter, chop, reverse, freeze, scratch grains
@@ -168,9 +170,20 @@ function buildAudio(){
   const wow=ctx.createOscillator();wow.frequency.value=.5;const wowG=ctx.createGain();wowG.gain.value=0;wow.connect(wowG);wowG.connect(pitchBus.offset);wow.start();
   const flut=ctx.createOscillator();flut.frequency.value=6.1;const flutG=ctx.createGain();flutG.gain.value=0;flut.connect(flutG);flutG.connect(pitchBus.offset);flut.start();
   const crackle=ctx.createBufferSource();crackle.buffer=makeCrackle(ctx,4);crackle.loop=true;const crG=ctx.createGain();crG.gain.value=0;crackle.connect(crG);crG.connect(master);crackle.start();
-  A={master,lofiLp,lp,hp,drive,crush,gate,comp,sat,out,live,trkGain,fxBus,delay,dlyFb,dlyIn,dlyWet,pitchBus,wowG,flutG,crG};
-  startTap();renderKit();applyLofi();
+  A={master,lofiLp,lp,hp,drive,crush,crushIn,crushOut,crushLp,crushW:null,gate,comp,sat,out,live,trkGain,fxBus,delay,dlyFb,dlyIn,dlyWet,pitchBus,wowG,flutG,crG};
+  startTap();renderKit();applyLofi();loadCrush();
 }
+// the decimator: sample-and-hold rate reduction + bit depth + soft drive, the SP-1200 / tape-op kind of dirt, in an AudioWorklet
+const CRUSH_SRC=`class C extends AudioWorkletProcessor{static get parameterDescriptors(){return[{name:'rate',defaultValue:1,minValue:1,maxValue:64},{name:'bits',defaultValue:16,minValue:3,maxValue:16},{name:'drive',defaultValue:1,minValue:1,maxValue:40},{name:'mix',defaultValue:0,minValue:0,maxValue:1}]}
+constructor(){super();this.ph=[0,0];this.h=[0,0]}
+process(I,O,P){const i=I[0],o=O[0];if(!i||!i.length)return true;const pr=P.rate,pb=P.bits,pd=P.drive,pm=P.mix;
+for(let c=0;c<o.length;c++){const x=i[Math.min(c,i.length-1)],y=o[c];let ph=this.ph[c],h=this.h[c];
+for(let n=0;n<y.length;n++){const r=pr.length>1?pr[n]:pr[0],b=pb.length>1?pb[n]:pb[0],d=pd.length>1?pd[n]:pd[0],m=pm.length>1?pm[n]:pm[0];
+ph+=1;if(ph>=r){ph-=r;let v=Math.tanh(x[n]*d)/Math.pow(d,.45);const lv=Math.pow(2,b-1);h=Math.round(v*lv)/lv}
+y[n]=x[n]*(1-m)+h*m}this.ph[c]=ph;this.h[c]=h}return true}}registerProcessor('warp-crush',C)`;
+function loadCrush(){if(!ctx.audioWorklet)return;   // a data: URL loads from any origin, sandboxed frames and file:// included
+  ctx.audioWorklet.addModule('data:application/javascript;charset=utf-8,'+encodeURIComponent(CRUSH_SRC)).then(()=>{const w=new AudioWorkletNode(ctx,'warp-crush',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[2]});
+    A.crushIn.disconnect(A.drive);A.crushIn.connect(w);w.connect(A.crushLp);A.crushW=w;}).catch(e=>console.warn('crush worklet unavailable',e));}
 function pitched(n){A.pitchBus.connect(n.detune);return n;}function unpitch(n){try{A.pitchBus.disconnect(n.detune);}catch(e){}}
 function applyLofi(){if(!A)return;const now=ctx.currentTime,on=PREF.lofi;A.lofiLp.frequency.setTargetAtTime(on?3200:19000,now,.12);A.lofiLp.Q.setTargetAtTime(on?1.2:.7,now,.1);A.crG.gain.setTargetAtTime(on?.1:0,now,.15);
   A.wowG.gain.setTargetAtTime(on&&PREF.wobble?9:0,now,.3);A.flutG.gain.setTargetAtTime(on&&PREF.wobble?2.5:0,now,.3);$('#lofi').classList.toggle('on',on);$('#wobble').classList.toggle('on',PREF.wobble);}
@@ -291,12 +304,12 @@ function bindWave(){const el=$('#wavewrap');const secAt=e=>{const r=el.getBoundi
 const PADS=[
   {id:'stut',name:'STUTTER',c:'#5fc9ff',l:'LONG',r:'FAST',b:'FLAT',t:'CLIMB'},
   {id:'chop',name:'CHOP',c:'#c8ff57',l:'START',r:'END',b:'PLAY',t:'ROLL'},
-  {id:'scratch',name:'SCRATCH',c:'#efe2b8',l:'',r:'',b:'HOLD = STOP',t:'DRAG SIDEWAYS'},
+  {id:'scratch',name:'SCRATCH',c:'#efe2b8',l:'',r:'',b:'HOLD = BRAKE',t:'DRAG = SCRATCH'},
   {id:'rev',name:'REVERSE',c:'#d777ff',l:'2 BEATS',r:'1/4',b:'LOW',t:'HIGH'},
   {id:'frz',name:'FREEZE',c:'#3ff0b8',l:'SMOOTH',r:'GLITCH',b:'LOW',t:'HIGH'},
   {id:'filt',name:'FILTER',c:'#ff7ad9',l:'DARK',r:'THIN',b:'SOFT',t:'SCREAM'},
   {id:'echo',name:'ECHO',c:'#ffb94a',l:'SHORT',r:'LONG',b:'ONCE',t:'FOREVER'},
-  {id:'crush',name:'CRUSH',c:'#ff6161',l:'8 BIT',r:'2 BIT',b:'CLEAN',t:'DRIVE'},
+  {id:'crush',name:'CRUSH',c:'#ff6161',l:'WARM',r:'DIRTY',b:'CLEAN',t:'DRIVE'},
   {id:'speed',name:'SPEED',c:'#ffd166',l:'HALF',r:'FAST',b:'STEADY',t:'WOBBLE'},
   {id:'gate',name:'GATE',c:'#9df1ff',l:'1/8',r:'1/64',b:'LONG',t:'SHORT'},
 ];
@@ -306,13 +319,13 @@ const ECHO={frac:.75};
 const GT={on:false,rate:4,duty:.5,next:0};
 function fmt(id,x,y){switch(id){
   case 'stut':return '1/'+[4,8,16,32][Math.min(3,Math.floor(x*4))]+(y<.15?'':' · CLIMB '+(y*3).toFixed(1));
-  case 'chop':return 'SLICE '+(Math.min(7,Math.floor(x*8))+1)+(y<.3?'':y<.65?' · ROLL 1/16':' · ROLL 1/32');
-  case 'scratch':return 'SLIP MODE';
+  case 'chop':return 'SLICE '+(Math.min(7,Math.floor(x*8))+1)+(y<.25?'':y<.5?' · ROLL 1/8':y<.75?' · ROLL 1/16':' · ROLL 1/32');
+  case 'scratch':{const R=FX.rep;if(!R||R.kind!=='scratch')return 'SLIP MODE';const v=R.vel;return Math.abs(v)<.06?'HELD':(v<0?'BACK ':'FWD ')+Math.abs(v).toFixed(1)+'x';}
   case 'rev':return [2,1,.5,.25][Math.min(3,Math.floor(x*4))]+' BEAT'+(x<.25?'S':'')+' · '+(y<.4?'LOW':y>.6?'HIGH':'PITCH 1x');
   case 'frz':return 'GRAIN '+Math.round((0.03+x*.15)*1000)+'MS · '+(y>.6?'UP':y<.4?'DOWN':'HELD');
   case 'filt':return (x<.5?'LOW-PASS':'HIGH-PASS')+' · Q '+(0.7+y*12).toFixed(1);
   case 'echo':return ['1/16','1/8','3/16','1/4','3/8','1/2'][Math.min(5,Math.floor(x*6))]+' · FB '+Math.round((.2+y*.75)*100)+'%';
-  case 'crush':return (8-Math.round(x*6))+' BIT · DRIVE '+(1+y*10).toFixed(0);
+  case 'crush':{const c=crushOf(x);return Math.round(c.bits)+' BIT · '+(ctx.sampleRate/c.rate/1000).toFixed(1)+'K · DRIVE '+(1+y*y*14).toFixed(0);}
   case 'speed':return speedOf(x).toFixed(2)+'x'+(y>.1?' · WOBBLE':'');
   case 'gate':return '1/'+[8,16,32,64][Math.min(3,Math.floor(x*4))]+' · '+Math.round((.8-y*.65)*100)+'%';}return '';}
 const speedOf=x=>x<.6?.4+x/.6*.6:1+(x-.6)/.4*.5;
@@ -335,33 +348,45 @@ function startRep(kind,x,y){const now=ctx.currentTime;stopRep(now);const R=mkRep
         const go=()=>{if(RB.t<tg+.004){R.timer=setTimeout(go,8);return;}const buf=sliceBuf(tg-lenSec,tg,false);if(R.src){try{R.src.stop(ctx.currentTime+.01);}catch(e){}R.src=null;}R.i=0;R.next=ctx.currentTime+.012;
           const sched=()=>{const nw=ctx.currentTime;while(R.next<nw+.16){const semis=Math.min(36,R.i*R.step);const rate=Math.pow(2,semis/12);const s=ctx.createBufferSource();s.buffer=buf;s.playbackRate.value=rate;s.connect(R.gain);const d=buf.duration/rate;s.start(R.next);s.stop(R.next+d);R.next+=d;R.i++;}};sched();R.iv=setInterval(sched,40);};go();}};}
   else if(kind==='rev'){R.div=0;R.rate=1;R.set=(x,y)=>{const div=[2,1,.5,.25][Math.min(3,Math.floor(x*4))];const rate=Math.pow(2,(y-.5)*2);R.rate=rate;if(div!==R.div){R.div=div;gridLoop(R,div,true,rate);}else if(R.src)R.src.playbackRate.setTargetAtTime(rate,ctx.currentTime,.03);};}
-  else if(kind==='chop'){R.slice=-1;R.roll=-1;
-    R.set=(x,y)=>{const slice=Math.min(7,Math.floor(x*8));const roll=y<.3?0:y<.65?.25:.125;if(slice===R.slice&&roll===R.roll)return;R.slice=slice;R.roll=roll;
-      const pos=TRK.on?trackPosAt(ctx.currentTime):TRK.cue;const cue=clamp(barStartOf(pos)+slice*spb()/2,0,SMP.dur-.05);const ts=ctx.currentTime+.008;
-      const s=pitched(ctx.createBufferSource());s.buffer=SMP.buf;s.playbackRate.value=T.bpm/SMP.bpm;
-      if(roll){s.loop=true;s.loopStart=cue;s.loopEnd=Math.min(SMP.dur,cue+roll*spb());}
-      s.start(ts,cue);if(!roll)s.stop(ts+4*spb()*SMP.bpm/T.bpm);s.onended=()=>unpitch(s);swapSrc(R,s,ts);};}
+  else if(kind==='chop'){R.slice=-1;R.roll=0;R.pend=false;R.nextB=null;const Q=.125;   // every hit lands on a 1/32 grid, rolls on their own grid
+    R.set=(x,y)=>{const slice=Math.min(7,Math.floor(x*8));const roll=y<.25?0:y<.5?.5:y<.75?.25:.125;if(slice!==R.slice){R.slice=slice;R.pend=true;}if(roll!==R.roll){R.roll=roll;R.nextB=null;}};
+    R.hit=ts=>{const pos=TRK.on?trackPosAt(ts):TRK.cue;const cue=clamp(barStartOf(pos)+R.slice*spb()/2,0,SMP.dur-.05);
+      const s=pitched(ctx.createBufferSource());s.buffer=SMP.buf;s.playbackRate.value=T.bpm/SMP.bpm;s.start(ts,cue);s.stop(ts+8*spb()*SMP.bpm/T.bpm);s.onended=()=>unpitch(s);swapSrc(R,s,ts);};
+    const sched=()=>{const now=ctx.currentTime,b=beatAt(now);
+      if(R.roll){if(R.nextB===null)R.nextB=Math.ceil((b+.003)/R.roll)*R.roll;while(timeOf(R.nextB)<now+LOOK){R.hit(Math.max(now+.004,timeOf(R.nextB)));R.pend=false;R.nextB+=R.roll;}}
+      else if(R.pend){const t=timeOf(Math.ceil((b+.003)/Q)*Q);if(t<now+LOOK){R.hit(Math.max(now+.004,t));R.pend=false;}}};
+    R.set(x,y);sched();R.iv=setInterval(sched,20);}
   else if(kind==='frz'){R.len=.08;R.rate=1;R.set=(x,y)=>{R.len=.03+x*.15;R.rate=Math.pow(2,(y-.5)*2);};
     const go=()=>{const t1=ctx.currentTime-.02;if(RB.t<t1){R.timer=setTimeout(go,8);return;}const buf=sliceBuf(t1-.26,t1,false);R.next=ctx.currentTime+.012;
       const sched=()=>{const nw=ctx.currentTime;while(R.next<nw+.12){const len=R.len;const s=ctx.createBufferSource();s.buffer=buf;s.playbackRate.value=R.rate*(1+(Math.random()-.5)*.01);const g=ctx.createGain();const t=R.next;
         g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.7,t+len*.4);g.gain.linearRampToValueAtTime(0,t+len);s.connect(g);g.connect(R.gain);s.start(t,Math.random()*Math.max(0,buf.duration-len*1.5));s.stop(t+len+.01);
         s.onended=()=>{try{s.disconnect();g.disconnect();}catch(e){}};R.next+=len*.3;}};sched();R.iv=setInterval(sched,30);};go();}
-  else if(kind==='scratch'){R.pos=TRK.on?trackPosAt(now):TRK.cue;R.vel=0;R.moveT=performance.now();R.nextG=now;R.set=()=>{};
-    R.iv=setInterval(()=>{const nw=ctx.currentTime;if(performance.now()-R.moveT>50)R.vel*=.6;if(Math.abs(R.vel)<.15){R.nextG=nw;return;}
-      while(R.nextG<nw+.06){const t=Math.max(nw,R.nextG);const rate=clamp(Math.abs(R.vel),.25,3);grain(R.gain,clamp(R.pos,0,SMP.dur-.1),rate,R.vel<0,t,.075);R.nextG=t+.035;}},15);}
+  else if(kind==='scratch'){R.pos=TRK.on?trackPosAt(now):TRK.cue;R.vel=T.rate;R.tgt=0;R.dir=0;R.quiet=false;R.moveT=performance.now();R.last=now;R.set=()=>{};
+    R.spin=(dir,t)=>{const back=dir<0;if(back&&!REVBUF)REVBUF=reversed(SMP.buf);const s=ctx.createBufferSource();s.buffer=back?REVBUF:SMP.buf;s.playbackRate.value=clamp(Math.abs(R.vel),.03,4);
+      s.start(t,clamp(back?SMP.dur-R.pos:R.pos,0,SMP.dur-.02));swapSrc(R,s,t);R.dir=dir;};
+    R.spin(1,now+.004);   // the platter is spinning at track speed when the finger lands, then brakes
+    const val=document.querySelector('.pad[data-id=scratch] .val');
+    R.iv=setInterval(()=>{const nw=ctx.currentTime,dt=Math.min(.05,nw-R.last);R.last=nw;if(performance.now()-R.moveT>45)R.tgt=0;
+      const k=1-Math.exp(-dt/(R.tgt===0?.05:.018));R.vel+=(R.tgt-R.vel)*k;R.pos=clamp(R.pos+R.vel*dt,0,SMP.dur);
+      const sp=Math.abs(R.vel),dir=R.vel>=0?1:-1;
+      if(sp<.03){if(!R.quiet&&R.srcG){R.srcG.gain.setTargetAtTime(0,nw,.012);R.quiet=true;}}
+      else if(R.quiet||dir!==R.dir){R.spin(dir,nw+.003);R.quiet=false;}
+      else if(R.src){R.src.playbackRate.setTargetAtTime(clamp(sp,.03,4),nw,.012);}
+      if(val)val.textContent=fmt('scratch',0,0);},12);}
   R.set(x,y);return R;}
 let REVBUF=null;function reversed(buf){const r=ctx.createBuffer(buf.numberOfChannels,buf.length,buf.sampleRate);for(let c=0;c<buf.numberOfChannels;c++){const d=buf.getChannelData(c),o=r.getChannelData(c),n=d.length;for(let i=0;i<n;i++)o[i]=d[n-1-i];}return r;}
-function grain(dest,sPos,rate,back,t,len){if(back&&!REVBUF)REVBUF=reversed(SMP.buf);const s=ctx.createBufferSource();s.buffer=back?REVBUF:SMP.buf;s.playbackRate.value=rate;
-  const off=clamp(back?SMP.dur-sPos:sPos,0,SMP.dur-.02);const g=ctx.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.9,t+.008);g.gain.setValueAtTime(.9,t+len-.012);g.gain.linearRampToValueAtTime(0,t+len);
-  s.connect(g);g.connect(dest);s.start(t,off);s.stop(t+len+.01);s.onended=()=>{try{s.disconnect();g.disconnect();}catch(e){}};}
 
 /* ---- the non-replay pads ---- */
 function gateTick(now){if(!GT.on)return;const step=1/GT.rate;const b=beatAt(now+LOOK);if(!GT.next||GT.next<beatAt(now)-1)GT.next=Math.ceil(beatAt(now)*GT.rate)/GT.rate;
   while(GT.next<b){const t0=timeOf(GT.next),t1=timeOf(GT.next+step*GT.duty);A.gate.gain.setValueAtTime(1,t0);A.gate.gain.setValueAtTime(1,t1-.004);A.gate.gain.linearRampToValueAtTime(0,t1);A.gate.gain.setValueAtTime(0,timeOf(GT.next+step)-.004);A.gate.gain.linearRampToValueAtTime(1,timeOf(GT.next+step));GT.next+=step;}}
 function gateSet(x,y){GT.rate=[2,4,8,16][Math.min(3,Math.floor(x*4))];GT.duty=.8-y*.65;if(!GT.on){GT.on=true;GT.next=0;}}
 function gateOff(){GT.on=false;const now=ctx.currentTime;A.gate.gain.cancelScheduledValues(now);A.gate.gain.setValueAtTime(A.gate.gain.value,now);A.gate.gain.linearRampToValueAtTime(1,now+.01);}
-const crushCurves={};function crushSet(x,y){const bits=8-Math.round(x*6);if(!crushCurves[bits]){const n=4096,c=new Float32Array(n),lv=Math.pow(2,bits-1);for(let i=0;i<n;i++){const v=i/(n-1)*2-1;c[i]=Math.round(v*lv)/lv;}crushCurves[bits]=c;}
-  if(A.crush.curve!==crushCurves[bits])A.crush.curve=crushCurves[bits];A.drive.gain.setTargetAtTime(1+y*10,ctx.currentTime,.02);}
+const crushOf=x=>({rate:Math.pow(2,.4+x*4.4),bits:12-x*8});   // WARM: a little grit at 32 kHz / 12 bit  →  DIRTY: 1.5 kHz sample-and-hold at 4 bit
+const crushCurves={};function crushSet(x,y){const now=ctx.currentTime,c=crushOf(x),drive=1+y*y*14;const w=A.crushW;
+  A.crushLp.frequency.setTargetAtTime(clamp(ctx.sampleRate/c.rate*.9,1800,19000),now,.03);
+  if(w){w.parameters.get('rate').setTargetAtTime(c.rate,now,.03);w.parameters.get('bits').setTargetAtTime(c.bits,now,.03);w.parameters.get('drive').setTargetAtTime(drive,now,.03);w.parameters.get('mix').setTargetAtTime(1,now,.015);return;}
+  const bits=Math.max(5,Math.round(c.bits));if(!crushCurves[bits]){const n=4096,cv=new Float32Array(n),lv=Math.pow(2,bits-1);for(let i=0;i<n;i++){const v=Math.tanh((i/(n-1)*2-1)*1.5)/Math.tanh(1.5);cv[i]=Math.round(v*lv)/lv;}crushCurves[bits]=cv;}
+  if(A.crush.curve!==crushCurves[bits])A.crush.curve=crushCurves[bits];A.drive.gain.setTargetAtTime(1+y*3,now,.02);}
 function filtSet(x,y){const now=ctx.currentTime;const lpF=x<.5?150*Math.pow(19000/150,x/.5):19000;const hpF=x>.5?20*Math.pow(4000/20,(x-.5)/.5):20;const q=.7+y*12;
   A.lp.frequency.setTargetAtTime(lpF,now,.02);A.hp.frequency.setTargetAtTime(hpF,now,.02);A.lp.Q.setTargetAtTime(x<.5?q:.7,now,.03);A.hp.Q.setTargetAtTime(x>.5?q:.7,now,.03);}
 function echoSet(x,y){const now=ctx.currentTime;ECHO.frac=[.25,.5,.75,1,1.5,2][Math.min(5,Math.floor(x*6))];A.delay.delayTime.setTargetAtTime(ECHO.frac*60/T.bpm,now,.08);A.dlyFb.gain.cancelScheduledValues(now);A.dlyFb.gain.setTargetAtTime(.2+y*.75,now,.05);A.dlyIn.gain.setTargetAtTime(.9,now,.02);}
@@ -375,7 +400,7 @@ function padOff(pid){if(!A)return;const id=FX.held.get(pid);if(!id)return;FX.hel
   if(REPLAY[id]){if(FX.rep&&FX.rep.kind===id)stopRep(now);return;}
   if(id==='filt'){A.lp.frequency.setTargetAtTime(19000,now,.04);A.hp.frequency.setTargetAtTime(20,now,.04);A.lp.Q.setTargetAtTime(.7,now,.04);A.hp.Q.setTargetAtTime(.7,now,.04);}
   else if(id==='echo'){A.dlyIn.gain.setTargetAtTime(0,now,.05);A.dlyFb.gain.setTargetAtTime(.3,now+.3,.7);}
-  else if(id==='crush'){A.crush.curve=null;A.drive.gain.setTargetAtTime(1,now,.02);}
+  else if(id==='crush'){const w=A.crushW;if(w){w.parameters.get('mix').setTargetAtTime(0,now,.02);w.parameters.get('drive').setTargetAtTime(1,now+.08,.05);}A.crush.curve=null;A.drive.gain.setTargetAtTime(1,now,.02);A.crushLp.frequency.setTargetAtTime(19000,now,.05);}
   else if(id==='gate')gateOff();
   else if(id==='speed'){T.hold=null;A.wowG.gain.setTargetAtTime(PREF.lofi&&PREF.wobble?9:0,now,.2);}}
 function allOff(){[...FX.held.keys()].forEach(padOff);$$('.pad.on').forEach(p=>p.classList.remove('on'));}
@@ -388,7 +413,7 @@ function buildPads(){const el=$('#grid');el.innerHTML='';const byId={};
   el.addEventListener('pointerdown',e=>{const d=e.target.closest('.pad');if(!d)return;e.preventDefault();if(!SMP.buf){toast('Import a track first');return;}const id=d.dataset.id;el.setPointerCapture(e.pointerId);const [x,y,r]=xyOf(e,d);
     ptr.set(e.pointerId,{id,d,x,y,px:e.clientX,t:performance.now(),w:r.width});d.classList.add('on');show(d,id,x,y);padOn(id,x,y,e.pointerId);});
   el.addEventListener('pointermove',e=>{const p=ptr.get(e.pointerId);if(!p)return;const [x,y]=xyOf(e,p.d);
-    if(p.id==='scratch'&&FX.rep&&FX.rep.kind==='scratch'){const R=FX.rep;const dx=e.clientX-p.px;const tn=performance.now();const dt=Math.max(.004,(tn-p.t)/1000);p.px=e.clientX;p.t=tn;const dSec=dx/p.w*4*spb();R.pos=clamp(R.pos+dSec,0,SMP.dur);R.moveT=tn;R.vel=R.vel*.4+(dSec/dt)*.6;}
+    if(p.id==='scratch'&&FX.rep&&FX.rep.kind==='scratch'){const R=FX.rep;const dx=e.clientX-p.px;const tn=performance.now();const dt=Math.max(.004,(tn-p.t)/1000);p.px=e.clientX;p.t=tn;const dSec=dx/p.w*2*spb();R.moveT=tn;R.tgt=clamp(R.tgt*.35+(dSec/dt)*.65,-3.5,3.5);}
     p.x=x;p.y=y;show(p.d,p.id,x,y);padSet(p.id,x,y);});
   const up=e=>{const p=ptr.get(e.pointerId);if(!p)return;ptr.delete(e.pointerId);p.d.classList.remove('on');padOff(e.pointerId);};
   el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);window.addEventListener('blur',()=>{ptr.clear();allOff();});}
