@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Warp</title>
-<meta name="claude:search" content="Warp is a touch instrument for phones held sideways that plays a song you import (a Suno track, a voice memo, any audio) and lets you bend it live with your fingers. Ten big gesture pads where the finger's left-right and up-down position shapes the effect: beat-repeat stutter, chop juggling, vinyl scratch, reverse, granular freeze, filter sweep, echo throw, bitcrush, speed and pitch warp, rhythmic gate. Tap to loop a bar, drag the speed to screw it. Dark plum interface with neon pads. Also called a chop and screw app, DJ FX pad, glitch pad, remix toy or live remixer.">
+<meta name="claude:search" content="Warp is a touch instrument for phones held sideways that plays a song you import (a Suno track, a voice memo, any audio) and lets you bend it live with your fingers. Ten big gesture pads where the finger's left-right and up-down position shapes the effect: beat roll that shrinks into a tone, pitch bend, vinyl scratch, reverse and spinback, manual flanger, filter sweep, dub echo, reverb wash, bitcrush, tape stop. Tap to loop a bar, drag the speed to screw it. Dark plum interface with neon pads. Also called a chop and screw app, DJ FX pad, glitch pad, remix toy or live remixer.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -105,7 +105,7 @@ body.dropping .grid{outline:2px dashed var(--acc);outline-offset:-4px;border-rad
     <div class="row"><span>TRACK TEMPO</span><span class="seg"><button id="tHalf">&frac12;</button><button id="tDown">&minus;</button><b id="tVal">120</b><button id="tUp">+</button><button id="tDbl">2&times;</button></span></div>
     <div class="row"><span>LO-FI TAPE</span><button class="tog" id="lofi" aria-label="Lo-fi tape"></button></div>
     <div class="row"><span>WOBBLE WITH LO-FI</span><button class="tog on" id="wobble" aria-label="Wobble"></button></div>
-    <p>Fix the tempo if the beat grid feels off: &frac12; and 2&times; are the usual mistakes. The grid is what STUTTER, CHOP, GATE and LOOP lock to.</p>
+    <p>Fix the tempo if the beat grid feels off: &frac12; and 2&times; are the usual mistakes. The grid is what ROLL, ECHO and LOOP lock to.</p>
   </div>
   <div class="toast" id="toast"></div>
   <input type="file" id="file" accept="audio/*,video/mp4,.mp3,.wav,.m4a,.ogg,.flac,.aac" hidden>
@@ -157,10 +157,18 @@ function buildAudio(){
   const comp=ctx.createDynamicsCompressor();comp.threshold.value=-10;comp.knee.value=8;comp.ratio.value=4;comp.attack.value=.004;comp.release.value=.15;
   const sat=ctx.createWaveShaper();sat.curve=satCurve(1.3);sat.oversample='2x';
   const out=ctx.createGain();out.gain.value=.95;
-  master.connect(lofiLp);lofiLp.connect(lp);lp.connect(hp);hp.connect(crushIn);crushOut.connect(gate);gate.connect(comp);comp.connect(sat);sat.connect(out);out.connect(ctx.destination);
   const live=ctx.createGain();live.connect(master);                 // the track, ducked while a replay pad takes over
   const trkGain=ctx.createGain();trkGain.connect(live);
-  const fxBus=ctx.createGain();fxBus.connect(master);               // replays: stutter, chop, reverse, freeze, scratch grains
+  const fxBus=ctx.createGain();fxBus.connect(master);               // replays: roll, reverse, scratch
+  const rollG=ctx.createGain();rollG.gain.value=0;rollG.connect(fxBus);const throwG=ctx.createGain();throwG.gain.value=0;   // the roll worklet feeds these once it loads
+  // pitch shifter insert (worklet), passthrough until loaded
+  const pitchIn=ctx.createGain(),pitchOut=ctx.createGain();pitchIn.connect(pitchOut);
+  // manual flanger: a short delay you sweep with your finger, fed back
+  const flDly=ctx.createDelay(.05);flDly.delayTime.value=.003;const flFb=ctx.createGain();flFb.gain.value=0;const flWet=ctx.createGain();flWet.gain.value=0;
+  flDly.connect(flFb);flFb.connect(flDly);flDly.connect(flWet);
+  // wash: three reverbs, room to hall, crossfaded
+  const rvIn=ctx.createGain();rvIn.gain.value=0;const rvWet=ctx.createGain();rvWet.gain.value=.9;const rvs=[.7,1.8,4.2].map(len=>{const c=ctx.createConvolver();c.buffer=makeIR(ctx,len);const g=ctx.createGain();g.gain.value=0;rvIn.connect(c);c.connect(g);g.connect(rvWet);return g;});
+  master.connect(lofiLp);lofiLp.connect(lp);lp.connect(hp);hp.connect(pitchIn);pitchOut.connect(crushIn);crushOut.connect(gate);crushOut.connect(flDly);flWet.connect(gate);crushOut.connect(rvIn);rvWet.connect(comp);gate.connect(comp);comp.connect(sat);sat.connect(out);out.connect(ctx.destination);
   // echo, fed after the gate so it rings on
   const delay=ctx.createDelay(3);delay.delayTime.value=.375;const dlyFb=ctx.createGain();dlyFb.gain.value=.3;const dlyLp=ctx.createBiquadFilter();dlyLp.type='lowpass';dlyLp.frequency.value=3200;
   const dlyIn=ctx.createGain();dlyIn.gain.value=0;const dlyWet=ctx.createGain();dlyWet.gain.value=.8;
@@ -170,9 +178,10 @@ function buildAudio(){
   const wow=ctx.createOscillator();wow.frequency.value=.5;const wowG=ctx.createGain();wowG.gain.value=0;wow.connect(wowG);wowG.connect(pitchBus.offset);wow.start();
   const flut=ctx.createOscillator();flut.frequency.value=6.1;const flutG=ctx.createGain();flutG.gain.value=0;flut.connect(flutG);flutG.connect(pitchBus.offset);flut.start();
   const crackle=ctx.createBufferSource();crackle.buffer=makeCrackle(ctx,4);crackle.loop=true;const crG=ctx.createGain();crG.gain.value=0;crackle.connect(crG);crG.connect(master);crackle.start();
-  A={master,lofiLp,lp,hp,drive,crush,crushIn,crushOut,crushLp,crushW:null,gate,comp,sat,out,live,trkGain,fxBus,delay,dlyFb,dlyIn,dlyWet,pitchBus,wowG,flutG,crG};
-  startTap();renderKit();applyLofi();loadCrush();
+  A={master,lofiLp,lp,hp,drive,crush,crushIn,crushOut,crushLp,crushW:null,gate,comp,sat,out,live,trkGain,fxBus,rollG,throwG,loopW:null,pitchIn,pitchOut,pitchW:null,flDly,flFb,flWet,rvIn,rvWet,rvs,delay,dlyFb,dlyIn,dlyWet,pitchBus,wowG,flutG,crG};
+  throwG.connect(delay);renderKit();applyLofi();loadWorklets();
 }
+function makeIR(c,len){const sr=c.sampleRate,n=Math.ceil(sr*len),b=c.createBuffer(2,n,sr);for(let ch=0;ch<2;ch++){const d=b.getChannelData(ch);let lp=0;for(let i=0;i<n;i++){const t=i/n;const env=Math.pow(1-t,2.2)*(i<sr*.01?i/(sr*.01):1);const w=(Math.random()*2-1);lp+=(w-lp)*(.35-.25*t);d[i]=lp*env*1.6;}}return b;}
 // the decimator: sample-and-hold rate reduction + bit depth + soft drive, the SP-1200 / tape-op kind of dirt, in an AudioWorklet
 const CRUSH_SRC=`class C extends AudioWorkletProcessor{static get parameterDescriptors(){return[{name:'rate',defaultValue:1,minValue:1,maxValue:64},{name:'bits',defaultValue:16,minValue:3,maxValue:16},{name:'drive',defaultValue:1,minValue:1,maxValue:40},{name:'mix',defaultValue:0,minValue:0,maxValue:1}]}
 constructor(){super();this.ph=[0,0];this.h=[0,0]}
@@ -181,23 +190,36 @@ for(let c=0;c<o.length;c++){const x=i[Math.min(c,i.length-1)],y=o[c];let ph=this
 for(let n=0;n<y.length;n++){const r=pr.length>1?pr[n]:pr[0],b=pb.length>1?pb[n]:pb[0],d=pd.length>1?pd[n]:pd[0],m=pm.length>1?pm[n]:pm[0];
 ph+=1;if(ph>=r){ph-=r;let v=Math.tanh(x[n]*d)/Math.pow(d,.45);const lv=Math.pow(2,b-1);h=Math.round(v*lv)/lv}
 y[n]=x[n]*(1-m)+h*m}this.ph[c]=ph;this.h[c]=h}return true}}registerProcessor('warp-crush',C)`;
-function loadCrush(){if(!ctx.audioWorklet)return;   // a data: URL loads from any origin, sandboxed frames and file:// included
-  ctx.audioWorklet.addModule('data:application/javascript;charset=utf-8,'+encodeURIComponent(CRUSH_SRC)).then(()=>{const w=new AudioWorkletNode(ctx,'warp-crush',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[2]});
-    A.crushIn.disconnect(A.drive);A.crushIn.connect(w);w.connect(A.crushLp);A.crushW=w;}).catch(e=>console.warn('crush worklet unavailable',e));}
+// the roll: a 12 s ring of the track; on engage it loops [start, start+len) with a crossfade that reads the audio just before start, so the seam is silent.
+// len and rate are live AudioParams: shrink len under the finger and the loop glides from a beat repeat into a pitched tone.
+const LOOP_SRC=`class L extends AudioWorkletProcessor{static get parameterDescriptors(){return[{name:'len',defaultValue:.5,minValue:.002,maxValue:4},{name:'rate',defaultValue:1,minValue:.25,maxValue:4}]}
+constructor(){super();this.N=Math.round(sampleRate*12);this.b=[new Float32Array(this.N),new Float32Array(this.N)];this.on=false;this.st=0;this.p=0;
+this.port.onmessage=e=>{const m=e.data;if(m.on){this.on=true;this.st=m.start;this.lenF=Math.max(64,m.len*sampleRate);this.p=((currentFrame-m.start)%this.lenF+this.lenF)%this.lenF;}else this.on=false;}}
+rd(b,i){const N=this.N;const i0=Math.floor(i),f=i-i0;const a=b[((i0%N)+N)%N],c=b[(((i0+1)%N)+N)%N];return a+(c-a)*f}
+process(I,O,P){const i=I[0],o=O[0],n=o[0].length;const len=Math.max(64,Math.min(P.len[0]*sampleRate,currentFrame-this.st-256)),rate=P.rate[0];const xf=Math.min(len*.4,sampleRate*.006);const st=this.st;
+for(let k=0;k<n;k++){const w=currentFrame+k,wi=w%this.N;const prot=this.on&&w-st>=-xf-1&&w-st<len+1;   // never overwrite the region being looped
+if(!prot)for(let c=0;c<2;c++)this.b[c][wi]=i&&i.length?i[Math.min(c,i.length-1)][k]:0;
+if(!this.on){o[0][k]=0;o[1][k]=0;continue;}
+let p=this.p;if(p>=len)p=p%len;const q=p>len-xf?(p-(len-xf))/xf:0;
+for(let c=0;c<2;c++){const b=this.b[c];let v=this.rd(b,st+p);if(q>0)v=v*(1-q)+this.rd(b,st+p-len)*q;o[c][k]=v;}
+p+=rate;if(p>=len)p-=len;this.p=p;}return true}}registerProcessor('warp-loop',L)`;
+// pitch shifter: two crossfaded taps on a delay line, window-sized sawtooth sweep
+const PITCH_SRC=`class S extends AudioWorkletProcessor{static get parameterDescriptors(){return[{name:'semis',defaultValue:0,minValue:-24,maxValue:24},{name:'win',defaultValue:.07,minValue:.02,maxValue:.2},{name:'mix',defaultValue:0,minValue:0,maxValue:1}]}
+constructor(){super();this.N=16384;this.b=[new Float32Array(this.N),new Float32Array(this.N)];this.w=0;this.ph=0}
+rd(b,i){const N=this.N;const i0=Math.floor(i),f=i-i0;const a=b[((i0%N)+N)%N],c=b[(((i0+1)%N)+N)%N];return a+(c-a)*f}
+process(I,O,P){const i=I[0],o=O[0];if(!i||!i.length)return true;const n=o[0].length;const W=P.win[0]*sampleRate;const ratio=Math.pow(2,P.semis[0]/12);const inc=(1-ratio)/W;const mix=P.mix[0];
+for(let k=0;k<n;k++){for(let c=0;c<2;c++)this.b[c][this.w]=i[Math.min(c,i.length-1)][k];
+this.ph+=inc;this.ph-=Math.floor(this.ph);const p1=this.ph,p2=(this.ph+.5)%1;const g1=Math.sin(Math.PI*p1),g2=Math.sin(Math.PI*p2);
+for(let c=0;c<2;c++){const b=this.b[c];const v=g1*this.rd(b,this.w-p1*W)+g2*this.rd(b,this.w-p2*W);const x=i[Math.min(c,i.length-1)][k];o[c][k]=x*(1-mix)+v*mix;}
+this.w=(this.w+1)%this.N;}return true}}registerProcessor('warp-pitch',S)`;
+function loadWorklets(){if(!ctx.audioWorklet)return;   // data: URLs load from any origin, sandboxed frames and file:// included
+  const mod=src=>ctx.audioWorklet.addModule('data:application/javascript;charset=utf-8,'+encodeURIComponent(src));const opt={numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[2]};
+  mod(CRUSH_SRC).then(()=>{const w=new AudioWorkletNode(ctx,'warp-crush',opt);A.crushIn.disconnect(A.drive);A.crushIn.connect(w);w.connect(A.crushLp);A.crushW=w;}).catch(e=>console.warn('crush worklet unavailable',e));
+  mod(LOOP_SRC).then(()=>{const w=new AudioWorkletNode(ctx,'warp-loop',opt);A.trkGain.connect(w);w.connect(A.rollG);w.connect(A.throwG);A.loopW=w;}).catch(e=>console.warn('loop worklet unavailable',e));
+  mod(PITCH_SRC).then(()=>{const w=new AudioWorkletNode(ctx,'warp-pitch',opt);A.pitchIn.disconnect(A.pitchOut);A.pitchIn.connect(w);w.connect(A.pitchOut);A.pitchW=w;}).catch(e=>console.warn('pitch worklet unavailable',e));}
 function pitched(n){A.pitchBus.connect(n.detune);return n;}function unpitch(n){try{A.pitchBus.disconnect(n.detune);}catch(e){}}
 function applyLofi(){if(!A)return;const now=ctx.currentTime,on=PREF.lofi;A.lofiLp.frequency.setTargetAtTime(on?3200:19000,now,.12);A.lofiLp.Q.setTargetAtTime(on?1.2:.7,now,.1);A.crG.gain.setTargetAtTime(on?.1:0,now,.15);
   A.wowG.gain.setTargetAtTime(on&&PREF.wobble?9:0,now,.3);A.flutG.gain.setTargetAtTime(on&&PREF.wobble?2.5:0,now,.3);$('#lofi').classList.toggle('on',on);$('#wobble').classList.toggle('on',PREF.wobble);}
-
-/* ---- ring buffer of the dry mix, for the replay pads ---- */
-const RB={L:null,R:null,len:0,w:0,t:0};
-function startTap(){const n=2048,len=ctx.sampleRate*4;RB.L=new Float32Array(len);RB.R=new Float32Array(len);RB.len=len;RB.w=0;RB.t=0;
-  const tap=ctx.createScriptProcessor(n,2,1);
-  tap.onaudioprocess=e=>{const l=e.inputBuffer.getChannelData(0),r=e.inputBuffer.numberOfChannels>1?e.inputBuffer.getChannelData(1):l;let w=RB.w;for(let i=0;i<n;i++){RB.L[w]=l[i];RB.R[w]=r[i];w++;if(w>=len)w=0;}RB.w=w;RB.t=(e.playbackTime||ctx.currentTime)+n/ctx.sampleRate;};
-  A.master.connect(tap);const sink=ctx.createGain();sink.gain.value=0;tap.connect(sink);sink.connect(ctx.destination);A.tap=tap;}
-function sliceBuf(t0,t1,reverse){const sr=ctx.sampleRate,n=Math.max(32,Math.round((t1-t0)*sr));const b=ctx.createBuffer(2,n,sr);const L=b.getChannelData(0),R2=b.getChannelData(1);
-  let idx=RB.w-Math.round((RB.t-t0)*sr);idx=((idx%RB.len)+RB.len)%RB.len;
-  for(let i=0;i<n;i++){const j=reverse?n-1-i:i;L[j]=RB.L[idx];R2[j]=RB.R[idx];idx++;if(idx>=RB.len)idx=0;}
-  const f=Math.min(96,n>>2);for(let i=0;i<f;i++){const g=i/f;L[i]*=g;R2[i]*=g;L[n-1-i]*=g;R2[n-1-i]*=g;}return b;}
 
 /* ===================== transport: a beat grid the track and every pad lock to ===================== */
 const T={playing:false,bpm:120,rate:1,hold:null,posRef:0,timeRef:0,timer:null,lastTick:0};
@@ -210,14 +232,14 @@ function stopTransport(){T.playing=false;clearInterval(T.timer);T.timer=null;}
 function tick(){
   if(!T.playing||!A)return;const now=ctx.currentTime;
   const target=T.hold===null?PREF.speed:T.hold;
-  if(T.rate!==target){const dt=now-T.lastTick;const pos=beatAt(now);T.posRef=pos;T.timeRef=now;T.rate+=(target-T.rate)*Math.min(1,dt*(T.hold===null?4:7));if(Math.abs(T.rate-target)<.002)T.rate=target;
+  if(T.rate!==target){const dt=now-T.lastTick;const pos=beatAt(now);T.posRef=pos;T.timeRef=now;T.rate+=(target-T.rate)*Math.min(1,dt*(T.hold===null?4:22));if(Math.abs(T.rate-target)<.002)T.rate=target;T.rate=Math.max(.02,T.rate);
     A.pitchBus.offset.setTargetAtTime(1200*Math.log2(T.rate),now,.03);}
   T.lastTick=now;
-  trackTick(now);gateTick(now);
+  trackTick(now);
 }
 
 /* ===================== the track ===================== */
-const SMP={buf:null,dur:0,bpm:120,beat0:0,mono:null,msr:1,peaks:null,onsets:null,on:null,name:'',busy:false};
+const SMP={buf:null,dur:0,bpm:120,beat0:0,mono:null,msr:1,peaks:null,on:null,name:'',busy:false};
 const TRK={src:null,b0:0,cue:0,on:false};
 const LP={on:false,start:0,end:0};
 function trackPosAt(t){return TRK.src?TRK.cue+(beatAt(t)-TRK.b0)*spb():TRK.cue;}
@@ -260,12 +282,6 @@ function analyzeTempo(buf){
 function beatPhase(on,bpm){const lag=6000/bpm;let bp=0,bs=-1;for(let p=0;p<lag;p+=.5){let s=0;for(let k=0,f=p;f<on.length;k++,f=p+k*lag)s+=on[Math.round(f)]||0;if(s>bs){bs=s;bp=p;}}return bp/100;}
 function monoOf(buf){const f=8,n=Math.floor(buf.length/f),m=new Float32Array(n),chs=buf.numberOfChannels;
   for(let c=0;c<chs;c++){const d=buf.getChannelData(c);for(let i=0;i<n;i++){let mx=0;const a=i*f;for(let j=a;j<a+f;j++){const v=Math.abs(d[j]);if(v>mx)mx=v;}if(mx>m[i])m[i]=mx;}}return {m,sr:buf.sampleRate/f};}
-function onsetsOf(m,sr){const hop=Math.max(1,Math.round(sr*.002)),n=Math.floor(m.length/hop);const e=new Float32Array(n);for(let i=0;i<n;i++){let t=0;for(let j=i*hop;j<(i+1)*hop;j++)t+=m[j];e[i]=Math.log(1+t/hop*12);}
-  const d=new Float32Array(n);for(let i=3;i<n;i++)d[i]=Math.max(0,e[i]-e[i-3]);let mx=0;for(const v of d)if(v>mx)mx=v;const th=mx*.16,gap=30,out=[];
-  for(let i=1;i<n-1;i++){if(d[i]>th&&d[i]>=d[i-1]&&d[i]>d[i+1]){if(out.length&&i-out[out.length-1]<gap){if(d[i]>d[out[out.length-1]])out[out.length-1]=i;continue;}out.push(i);}}
-  return out.map(i=>Math.max(0,i*hop/sr-.004));}
-function snapOnset(sec,win){const o=SMP.onsets;if(!o||!o.length)return sec;let lo=0,hi=o.length-1;while(lo<hi){const mid=(lo+hi)>>1;if(o[mid]<sec)lo=mid+1;else hi=mid;}
-  let best=sec,bd=win;for(const k of [lo-1,lo]){if(k<0||k>=o.length)continue;const dd=Math.abs(o[k]-sec);if(dd<bd){bd=dd;best=o[k];}}return best;}
 function peaksOf(m,cols){const out=new Float32Array(cols);for(let c=0;c<cols;c++){const a=Math.floor(c/cols*m.length),b=Math.max(a+1,Math.floor((c+1)/cols*m.length));let mx=0;for(let i=a;i<b;i++)if(m[i]>mx)mx=m[i];out[c]=mx;}
   let top=0;for(const v of out)if(v>top)top=v;if(top>0)for(let c=0;c<cols;c++)out[c]/=top;return out;}
 
@@ -279,7 +295,7 @@ async function importFile(file){
 }
 function setSample(buf,name,meta){
   trackStop();LP.on=false;$('#loop').classList.remove('on');
-  SMP.buf=buf;SMP.name=name;SMP.dur=buf.duration;const mo=monoOf(buf);SMP.mono=mo.m;SMP.msr=mo.sr;SMP.peaks=peaksOf(SMP.mono,800);SMP.onsets=onsetsOf(SMP.mono,SMP.msr);waveCache=null;
+  SMP.buf=buf;SMP.name=name;SMP.dur=buf.duration;const mo=monoOf(buf);SMP.mono=mo.m;SMP.msr=mo.sr;SMP.peaks=peaksOf(SMP.mono,800);waveCache=null;
   const an=analyzeTempo(buf);SMP.on=an.on;SMP.first=an.first;SMP.bpm=meta.bpm||an.bpm;SMP.beat0=meta.beat0!==undefined?meta.beat0:beatPhase(an.on,SMP.bpm);
   TRK.cue=snapBeat(an.first);setBpm(SMP.bpm);$('#tVal').textContent=SMP.bpm;$('#waveEmpty').classList.add('hidden');
 }
@@ -308,71 +324,63 @@ function bindWave(){const el=$('#wavewrap');const secAt=e=>{const r=el.getBoundi
 
 /* ===================== the pads ===================== */
 const PADS=[
-  {id:'stut',name:'STUTTER',c:'#5fc9ff',l:'LONG',r:'FAST',b:'FLAT',t:'CLIMB'},
-  {id:'chop',name:'CHOP',c:'#c8ff57',l:'START',r:'END',b:'PLAY',t:'ROLL'},
+  {id:'roll',name:'ROLL',c:'#5fc9ff',l:'1 BEAT',r:'TONE',b:'FLAT',t:'RISE'},
+  {id:'pitch',name:'PITCH',c:'#c8ff57',l:'-12',r:'+12',b:'SMOOTH',t:'TIGHT'},
   {id:'scratch',name:'SCRATCH',c:'#efe2b8',l:'',r:'',b:'HOLD = BRAKE',t:'DRAG = SCRATCH'},
   {id:'rev',name:'REVERSE',c:'#d777ff',l:'SLOW',r:'FAST',b:'STEADY',t:'SPINBACK'},
-  {id:'frz',name:'FREEZE',c:'#3ff0b8',l:'TIGHT',r:'WIDE',b:'DOWN',t:'UP'},
+  {id:'flange',name:'FLANGE',c:'#3ff0b8',l:'HIGH',r:'LOW',b:'SOFT',t:'JET'},
   {id:'filt',name:'FILTER',c:'#ff7ad9',l:'DARK',r:'THIN',b:'SOFT',t:'SCREAM'},
   {id:'echo',name:'ECHO',c:'#ffb94a',l:'SHORT',r:'LONG',b:'ONCE',t:'FOREVER'},
+  {id:'wash',name:'WASH',c:'#9df1ff',l:'ROOM',r:'HALL',b:'DRY',t:'DROWN'},
   {id:'crush',name:'CRUSH',c:'#ff6161',l:'WARM',r:'DIRTY',b:'CLEAN',t:'DRIVE'},
-  {id:'speed',name:'SPEED',c:'#ffd166',l:'HALF',r:'FAST',b:'STEADY',t:'WOBBLE'},
-  {id:'gate',name:'GATE',c:'#9df1ff',l:'1/8',r:'1/64',b:'LONG',t:'SHORT'},
+  {id:'speed',name:'SPEED',c:'#ffd166',l:'STOP',r:'FAST',b:'STEADY',t:'WOBBLE'},
 ];
-const REPLAY={stut:1,chop:1,scratch:1,rev:1,frz:1};
+const REPLAY={roll:1,scratch:1,rev:1};   // these take over from the track (slip): one at a time
 const FX={held:new Map(),rep:null};
 const ECHO={frac:.75};
-const GT={on:false,rate:4,duty:.5,next:0};
 function fmt(id,x,y){switch(id){
-  case 'stut':return '1/'+[4,8,16,32][Math.min(3,Math.floor(x*4))]+(y<.15?'':' · CLIMB');
-  case 'chop':return 'SLICE '+(Math.min(7,Math.floor(x*8))+1)+(y<.25?'':y<.5?' · ROLL 1/8':y<.75?' · ROLL 1/16':' · ROLL 1/32');
+  case 'roll':{const k=rollK(x);const len=60/(T.bpm*T.rate)/Math.pow(2,k);return (Number.isInteger(k)&&k<=4?'1/'+(4<<k):len>.05?Math.round(len*1000)+' MS':Math.round(1/len)+' HZ')+(y<.12?'':' · +'+Math.round(rollSemis(y))+' ST');}
+  case 'pitch':{const st=pitchSemis(x);return (st?(st>0?'+':'')+st.toFixed(1)+' ST':'PITCH 0')+' · '+(y<.5?'SMOOTH':'TIGHT');}
   case 'scratch':{const R=FX.rep;if(!R||R.kind!=='scratch')return 'SLIP MODE';const v=R.vel;return Math.abs(v)<.06?'HELD':(v<0?'BACK ':'FWD ')+Math.abs(v).toFixed(1)+'x';}
-  case 'rev':return 'REV '+revRate(x)+'x'+(y>=.5?' · SPINBACK':'');
-  case 'frz':{const st=frzSemis(y);return 'HOLD '+Math.round(frzLen(x)*1000)+'MS · '+(st?(st>0?'+':'')+st+' ST':'PITCH 0');}
+  case 'rev':return 'REV '+revRate(x).toFixed(2)+'x'+(y>=.5?' · SPINBACK':'');
+  case 'flange':return Math.round(flangeMs(x)*1000*100)/100+' MS · FB '+Math.round(flangeFb(y)*100)+'%';
   case 'filt':return (x<.5?'LOW-PASS':'HIGH-PASS')+' · Q '+(0.7+y*12).toFixed(1);
-  case 'echo':return ['1/16','1/8','3/16','1/4','3/8','1/2'][Math.min(5,Math.floor(x*6))]+' · FB '+Math.round((.2+y*.75)*100)+'%';
+  case 'echo':return Math.round(echoFrac(x)*60/T.bpm*1000)+' MS · FB '+Math.round(echoFb(y)*100)+'%';
+  case 'wash':return (x<.33?'ROOM':x<.66?'PLATE':'HALL')+' · '+Math.round(Math.min(1,y*1.25)*100)+'%';
   case 'crush':{const c=crushOf(x);return Math.round(c.bits)+' BIT · '+(ctx.sampleRate/c.rate/1000).toFixed(1)+'K · DRIVE '+(1+y*y*14).toFixed(0);}
-  case 'speed':return speedOf(x).toFixed(2)+'x'+(y>.1?' · WOBBLE':'');
-  case 'gate':return '1/'+[8,16,32,64][Math.min(3,Math.floor(x*4))]+' · '+Math.round((.8-y*.65)*100)+'%';}return '';}
-const speedOf=x=>x<.6?.4+x/.6*.6:1+(x-.6)/.4*.5;
-const revRate=x=>[.5,.75,1,1.5,2][Math.min(4,Math.floor(x*5))];
-const frzLen=x=>.06+x*.2;const frzSemis=y=>[-12,-5,0,0,7,12][Math.min(5,Math.floor(y*6))];   // musical intervals, not a smear
+  case 'speed':{const v=speedOf(x);return (v<.06?'STOP':v.toFixed(2)+'x')+(y>.1?' · WOBBLE':'');}}return '';}
+const speedOf=x=>x<.5?Math.max(.02,x/.5):1+(x-.5);                       // left half brakes to a tape stop, right half up to 1.5x
+const revRate=x=>.25*Math.pow(8,x);
+const rollK=x=>{let k=x*6;const r=Math.round(k);return Math.abs(k-r)<.14?r:k;};   // 1 beat → 1/64 beat, with a magnet on the musical divisions
+const rollSemis=y=>Math.max(0,y-.12)/.88*12;
+const pitchSemis=x=>{const v=(x-.5)*24;return Math.abs(v)<.8?0:v;};
+const flangeMs=x=>.0003*Math.pow(40,x);const flangeFb=y=>.3+y*.62;
+const echoFrac=x=>Math.pow(2,-4+x*3);const echoFb=y=>.25+y*.7;             // 1/16 → 1/2 beat, continuous; the glide is the dub smear
 
-/* ---- replay machinery ---- */
-function stopRep(t){const R=FX.rep;if(!R)return;FX.rep=null;if(R.kind==='stut'&&R.div)echoOut(R.div);R.stop(t);setTimeout(()=>{try{R.gain.disconnect();}catch(e){}},1200);if(![...FX.held.values()].some(id=>REPLAY[id]))trackDuck(false);}
+/* ---- replay machinery: roll, scratch, reverse take over from the track, which keeps running underneath (slip) ---- */
+function stopRep(t){const R=FX.rep;if(!R)return;FX.rep=null;R.stop(t);setTimeout(()=>{try{R.gain.disconnect();}catch(e){}},1200);if(![...FX.held.values()].some(id=>REPLAY[id]))trackDuck(false);}
 function mkRep(kind){const R={kind,src:null,srcG:null,timer:null,iv:null,gain:ctx.createGain()};R.gain.connect(A.fxBus);
   R.stop=t=>{clearTimeout(R.timer);clearInterval(R.iv);holdAt(R.gain.gain,t);R.gain.gain.setTargetAtTime(0,t,.006);if(R.src)try{R.src.stop(t+.06);}catch(e){}};return R;}
 function swapSrc(R,s,ts){const g=ctx.createGain();g.connect(R.gain);s.connect(g);g.gain.setValueAtTime(0,ts);g.gain.linearRampToValueAtTime(1,ts+.004);const old=R.src,oldG=R.srcG;R.src=s;R.srcG=g;
   if(old){holdAt(oldG.gain,ts);oldG.gain.linearRampToValueAtTime(0,ts+.004);try{old.stop(ts+.02);}catch(e){}}}
-// loop the previous grid division of the dry mix, phase-locked to the grid
-function gridLoop(R,div,reverse,rate){clearTimeout(R.timer);const now=ctx.currentTime;const g0=Math.floor((beatAt(now)-.0005)/div)*div;const tg=timeOf(g0);const lenSec=div*60/(T.bpm*T.rate);
-  const go=()=>{if(RB.t<tg+.004){R.timer=setTimeout(go,8);return;}const buf=sliceBuf(tg-lenSec,tg,reverse);const ts=ctx.currentTime+.012;const s=ctx.createBufferSource();s.buffer=buf;s.loop=true;s.loopEnd=buf.duration;s.playbackRate.value=rate||1;
-    let off=((ts-tg)%buf.duration+buf.duration)%buf.duration;if(reverse)off=buf.duration-off;s.start(ts,off);swapSrc(R,s,ts);};go();}
 function startRep(kind,x,y){const now=ctx.currentTime;stopRep(now);const R=mkRep(kind);FX.rep=R;trackDuck(true);
-  if(kind==='stut'){R.div=0;R.zip=false;R.step=0;
-    R.set=(x,y)=>{const div=[1,.5,.25,.125][Math.min(3,Math.floor(x*4))];const zip=y>=.15;R.step=.25+y*1.25;if(div===R.div&&zip===R.zip)return;R.div=div;R.zip=zip;clearInterval(R.iv);
-      if(!zip)gridLoop(R,div,false,1);
-      else{const g0=Math.floor((beatAt(ctx.currentTime)-.0005)/div)*div;const tg=timeOf(g0),lenSec=div*60/(T.bpm*T.rate);clearTimeout(R.timer);
-        const go=()=>{if(RB.t<tg+.004){R.timer=setTimeout(go,8);return;}const buf=sliceBuf(tg-lenSec,tg,false);if(R.src){try{R.src.stop(ctx.currentTime+.01);}catch(e){}R.src=null;}R.i=0;R.next=ctx.currentTime+.012;
-          const sched=()=>{const nw=ctx.currentTime;while(R.next<nw+.16){const semis=Math.min(12,R.i*R.step);const rate=Math.pow(2,semis/12);const s=ctx.createBufferSource();s.buffer=buf;s.playbackRate.value=rate;s.connect(R.gain);const d=buf.duration/rate;s.start(R.next);s.stop(R.next+d);R.next+=d;R.i++;}};sched();R.iv=setInterval(sched,40);};go();}};}
+  if(kind==='roll'){const w=A.loopW;R.len=0;R.t0=0;if(!w){toast('Roll needs a newer browser');R.set=()=>{};}
+    else{R.set=(x,y)=>{const k=rollK(x),beat=60/(T.bpm*T.rate),len=beat/Math.pow(2,k),t=ctx.currentTime;R.len=len;
+        if(!R.t0){const div=Math.pow(2,-Math.min(3,Math.round(k)));const g0=Math.floor((beatAt(t)-.0005)/div)*div;R.t0=timeOf(g0-div);   // phase-locked: loop the division that just played, so the whole region is recorded
+          w.parameters.get('len').cancelScheduledValues(t);w.parameters.get('len').setValueAtTime(len,t);w.parameters.get('rate').setValueAtTime(1,t);w.port.postMessage({on:1,start:Math.round(R.t0*ctx.sampleRate),len});
+          holdAt(A.throwG.gain,t);A.throwG.gain.setTargetAtTime(0,t,.004);holdAt(A.rollG.gain,t);A.rollG.gain.setTargetAtTime(1,t+.004,.004);}
+        else w.parameters.get('len').setTargetAtTime(len,t,.012);
+        w.parameters.get('rate').setTargetAtTime(Math.pow(2,rollSemis(y)/12),t,.03);};
+      R.stop=t=>{const len=Math.min(1,R.len);holdAt(A.rollG.gain,t);A.rollG.gain.setTargetAtTime(0,t,.005);let wait=60;
+        if(len&&![...FX.held.values()].includes('echo')){   // echo-out: the last repeat rings away into the beat
+          A.delay.delayTime.cancelScheduledValues(t);A.delay.delayTime.setValueAtTime(Math.max(.04,len),t);A.dlyFb.gain.cancelScheduledValues(t);A.dlyFb.gain.setValueAtTime(.58,t);A.dlyFb.gain.setTargetAtTime(.3,t+1.5,.5);
+          holdAt(A.throwG.gain,t);A.throwG.gain.setValueAtTime(.8,t);A.throwG.gain.setValueAtTime(.8,t+len);A.throwG.gain.linearRampToValueAtTime(0,t+len+.004);wait=(len+.05)*1000;}
+        setTimeout(()=>{if(!(FX.rep&&FX.rep.kind==='roll'))w.port.postMessage({on:0});},wait);};}}
   else if(kind==='rev'){R.rate=1;R.spin=null;
     R.go=()=>{const t=ctx.currentTime+.005;if(!REVBUF)REVBUF=reversed(SMP.buf);const pos=TRK.on?trackPosAt(t):TRK.cue;const s=pitched(ctx.createBufferSource());s.buffer=REVBUF;const base=R.rate*T.bpm/SMP.bpm;s.playbackRate.value=base;
       s.start(t,clamp(SMP.dur-pos,0,SMP.dur-.02));s.onended=()=>unpitch(s);swapSrc(R,s,t);
       if(R.spin){s.playbackRate.setValueAtTime(base,t+.05);s.playbackRate.exponentialRampToValueAtTime(base*4,t+1.4);R.srcG.gain.setValueAtTime(1,t+.15);R.srcG.gain.linearRampToValueAtTime(0,t+1.5);s.stop(t+1.55);}};
-    R.set=(x,y)=>{const rate=revRate(x),spin=y>=.5;if(spin!==R.spin){R.spin=spin;R.rate=rate;R.go();}else if(rate!==R.rate){R.rate=rate;if(!spin&&R.src)R.src.playbackRate.setTargetAtTime(rate*T.bpm/SMP.bpm,ctx.currentTime,.04);}};}
-  else if(kind==='chop'){R.slice=-1;R.roll=0;R.pend=false;R.nextB=null;const Q=.125;   // every hit lands on a 1/32 grid, rolls on their own grid
-    R.set=(x,y)=>{const slice=Math.min(7,Math.floor(x*8));const roll=y<.25?0:y<.5?.5:y<.75?.25:.125;if(slice!==R.slice){R.slice=slice;R.pend=true;}if(roll!==R.roll){R.roll=roll;R.nextB=null;}};
-    R.hit=ts=>{const pos=TRK.on?trackPosAt(ts):TRK.cue;const cue=clamp(snapOnset(barStartOf(pos)+R.slice*spb()/2,Math.min(.06,spb()/8)),0,SMP.dur-.05);
-      const s=pitched(ctx.createBufferSource());s.buffer=SMP.buf;s.playbackRate.value=T.bpm/SMP.bpm;s.start(ts,cue);s.stop(ts+8*spb()*SMP.bpm/T.bpm);s.onended=()=>unpitch(s);swapSrc(R,s,ts);};
-    const sched=()=>{const now=ctx.currentTime,b=beatAt(now);
-      if(R.roll){if(R.nextB===null)R.nextB=Math.ceil((b+.003)/R.roll)*R.roll;while(timeOf(R.nextB)<now+LOOK){R.hit(Math.max(now+.004,timeOf(R.nextB)));R.pend=false;R.nextB+=R.roll;}}
-      else if(R.pend){const t=timeOf(Math.ceil((b+.003)/Q)*Q);if(t<now+LOOK){R.hit(Math.max(now+.004,t));R.pend=false;}}};
-    R.set(x,y);sched();R.iv=setInterval(sched,20);}
-  else if(kind==='frz'){R.len=.1;R.rate=1;R.set=(x,y)=>{R.len=frzLen(x);R.rate=Math.pow(2,frzSemis(y)/12);};
-    const go=()=>{const t1=ctx.currentTime-.02;if(RB.t<t1){R.timer=setTimeout(go,8);return;}const buf=sliceBuf(t1-.6,t1,false);R.next=ctx.currentTime+.012;{const L=buf.getChannelData(0),a=Math.max(0,L.length-Math.round(.3*ctx.sampleRate));let e=0;for(let i=a;i<L.length;i++)e+=L[i]*L[i];const r=Math.sqrt(e/Math.max(1,L.length-a));R.gain.gain.value=clamp(.16/Math.max(.01,r),1,3);}   // hold at the track's level, not the gap between hits; triangular grains at 50% overlap sum flat: a hold, not a cloud
-      const sched=()=>{const nw=ctx.currentTime;while(R.next<nw+.12){const len=R.len,rate=R.rate,t=R.next;const s=ctx.createBufferSource();s.buffer=buf;s.playbackRate.value=rate;const g=ctx.createGain();
-        g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.9,t+len/2);g.gain.linearRampToValueAtTime(0,t+len);s.connect(g);g.connect(R.gain);
-        s.start(t,Math.max(0,buf.duration-len*rate-.03-Math.random()*.008));s.stop(t+len+.01);s.onended=()=>{try{s.disconnect();g.disconnect();}catch(e){}};R.next+=len/2;}};sched();R.iv=setInterval(sched,30);};go();}
+    R.set=(x,y)=>{const rate=revRate(x),spin=y>=.5;if(spin!==R.spin){R.spin=spin;R.rate=rate;R.go();}else{R.rate=rate;if(!spin&&R.src)R.src.playbackRate.setTargetAtTime(rate*T.bpm/SMP.bpm,ctx.currentTime,.03);}};}
   else if(kind==='scratch'){R.pos=TRK.on?trackPosAt(now):TRK.cue;R.vel=T.rate;R.tgt=0;R.dir=0;R.quiet=false;R.moveT=performance.now();R.last=now;R.set=()=>{};
     R.spin=(dir,t)=>{const back=dir<0;if(back&&!REVBUF)REVBUF=reversed(SMP.buf);const s=ctx.createBufferSource();s.buffer=back?REVBUF:SMP.buf;s.playbackRate.value=clamp(Math.abs(R.vel),.03,4);
       s.start(t,clamp(back?SMP.dur-R.pos:R.pos,0,SMP.dur-.02));swapSrc(R,s,t);R.dir=dir;};
@@ -388,17 +396,7 @@ function startRep(kind,x,y){const now=ctx.currentTime;stopRep(now);const R=mkRep
   R.set(x,y);return R;}
 let REVBUF=null;function reversed(buf){const r=ctx.createBuffer(buf.numberOfChannels,buf.length,buf.sampleRate);for(let c=0;c<buf.numberOfChannels;c++){const d=buf.getChannelData(c),o=r.getChannelData(c),n=d.length;for(let i=0;i<n;i++)o[i]=d[n-1-i];}return r;}
 
-// the DJ's echo-out: the last repeat of a roll rings away into the beat
-function echoOut(div){const now=ctx.currentTime;if([...FX.held.values()].includes('echo'))return;const lenSec=div*60/(T.bpm*T.rate);if(RB.t<now-.02||lenSec>1.2)return;
-  const buf=sliceBuf(now-lenSec,now,false);const s=ctx.createBufferSource();s.buffer=buf;const g=ctx.createGain();g.gain.value=.8;s.connect(g);g.connect(A.delay);
-  A.delay.delayTime.cancelScheduledValues(now);A.delay.delayTime.setValueAtTime(Math.max(.04,lenSec),now);A.dlyFb.gain.cancelScheduledValues(now);A.dlyFb.gain.setValueAtTime(.58,now);A.dlyFb.gain.setTargetAtTime(.3,now+1.5,.5);
-  s.start(now+.004);s.onended=()=>{try{s.disconnect();g.disconnect();}catch(e){}};}
-
 /* ---- the non-replay pads ---- */
-function gateTick(now){if(!GT.on)return;const step=1/GT.rate;const b=beatAt(now+LOOK);if(!GT.next||GT.next<beatAt(now)-1)GT.next=Math.ceil(beatAt(now)*GT.rate)/GT.rate;
-  while(GT.next<b){const t0=timeOf(GT.next),t1=timeOf(GT.next+step*GT.duty);A.gate.gain.setValueAtTime(1,t0);A.gate.gain.setValueAtTime(1,t1-.004);A.gate.gain.linearRampToValueAtTime(0,t1);A.gate.gain.setValueAtTime(0,timeOf(GT.next+step)-.004);A.gate.gain.linearRampToValueAtTime(1,timeOf(GT.next+step));GT.next+=step;}}
-function gateSet(x,y){GT.rate=[2,4,8,16][Math.min(3,Math.floor(x*4))];GT.duty=.8-y*.65;if(!GT.on){GT.on=true;GT.next=0;}}
-function gateOff(){GT.on=false;const now=ctx.currentTime;A.gate.gain.cancelScheduledValues(now);A.gate.gain.setValueAtTime(A.gate.gain.value,now);A.gate.gain.linearRampToValueAtTime(1,now+.01);}
 const crushOf=x=>({rate:Math.pow(2,.4+x*4.4),bits:12-x*8});   // WARM: a little grit at 32 kHz / 12 bit  →  DIRTY: 1.5 kHz sample-and-hold at 4 bit
 const crushCurves={};function crushSet(x,y){const now=ctx.currentTime,c=crushOf(x),drive=1+y*y*14;const w=A.crushW;
   A.crushLp.frequency.setTargetAtTime(clamp(ctx.sampleRate/c.rate*.9,1800,19000),now,.03);
@@ -407,19 +405,25 @@ const crushCurves={};function crushSet(x,y){const now=ctx.currentTime,c=crushOf(
   if(A.crush.curve!==crushCurves[bits])A.crush.curve=crushCurves[bits];A.drive.gain.setTargetAtTime(1+y*3,now,.02);}
 function filtSet(x,y){const now=ctx.currentTime;const lpF=x<.5?150*Math.pow(19000/150,x/.5):19000;const hpF=x>.5?20*Math.pow(4000/20,(x-.5)/.5):20;const q=.7+y*12;
   A.lp.frequency.setTargetAtTime(lpF,now,.02);A.hp.frequency.setTargetAtTime(hpF,now,.02);A.lp.Q.setTargetAtTime(x<.5?q:.7,now,.03);A.hp.Q.setTargetAtTime(x>.5?q:.7,now,.03);}
-function echoSet(x,y){const now=ctx.currentTime;ECHO.frac=[.25,.5,.75,1,1.5,2][Math.min(5,Math.floor(x*6))];A.delay.delayTime.setTargetAtTime(ECHO.frac*60/T.bpm,now,.08);A.dlyFb.gain.cancelScheduledValues(now);A.dlyFb.gain.setTargetAtTime(.2+y*.75,now,.05);A.dlyIn.gain.setTargetAtTime(.9,now,.02);}
+function echoSet(x,y){const now=ctx.currentTime;ECHO.frac=echoFrac(x);A.delay.delayTime.cancelScheduledValues(now);A.delay.delayTime.setTargetAtTime(ECHO.frac*60/T.bpm,now,.12);A.dlyFb.gain.cancelScheduledValues(now);A.dlyFb.gain.setTargetAtTime(echoFb(y),now,.05);A.dlyIn.gain.setTargetAtTime(.9,now,.02);}
+function flangeSet(x,y){const now=ctx.currentTime;A.flDly.delayTime.setTargetAtTime(flangeMs(x),now,.05);A.flFb.gain.setTargetAtTime(flangeFb(y),now,.04);A.flWet.gain.setTargetAtTime(.75,now,.03);}
+function washSet(x,y){const now=ctx.currentTime;const a=x<.5?Math.cos(x/.5*Math.PI/2):0,b=x<.5?Math.sin(x/.5*Math.PI/2):Math.cos((x-.5)/.5*Math.PI/2),c=x<.5?0:Math.sin((x-.5)/.5*Math.PI/2);
+  [a,b,c].forEach((g,i)=>A.rvs[i].gain.setTargetAtTime(g,now,.06));A.rvIn.gain.setTargetAtTime(Math.min(1,y*1.25),now,.04);A.gate.gain.setTargetAtTime(1-Math.max(0,y-.45)*1.45,now,.06);}   // drown: the dry sinks as the wash rises
+function pitchSet(x,y){const w=A.pitchW;if(!w)return;const now=ctx.currentTime;w.parameters.get('semis').setTargetAtTime(pitchSemis(x),now,.02);w.parameters.get('win').setTargetAtTime(.1-y*.07,now,.05);w.parameters.get('mix').setTargetAtTime(1,now,.015);}
 function padOn(id,x,y,pid){if(!A||!SMP.buf)return;if(ctx.state!=='running')ctx.resume();FX.held.set(pid,id);const now=ctx.currentTime;
   if(REPLAY[id])startRep(id,x,y);else padSet(id,x,y);if(navigator.vibrate)try{navigator.vibrate(5);}catch(e){}}
 function padSet(id,x,y){if(!A)return;const now=ctx.currentTime;
   if(REPLAY[id]){if(FX.rep&&FX.rep.kind===id)FX.rep.set(x,y);return;}
-  if(id==='filt')filtSet(x,y);else if(id==='echo')echoSet(x,y);else if(id==='crush')crushSet(x,y);else if(id==='gate')gateSet(x,y);
+  if(id==='filt')filtSet(x,y);else if(id==='echo')echoSet(x,y);else if(id==='crush')crushSet(x,y);else if(id==='flange')flangeSet(x,y);else if(id==='wash')washSet(x,y);else if(id==='pitch')pitchSet(x,y);
   else if(id==='speed'){T.hold=speedOf(x);A.wowG.gain.setTargetAtTime(y*40+(PREF.lofi&&PREF.wobble?9:0),now,.1);}}
 function padOff(pid){if(!A)return;const id=FX.held.get(pid);if(!id)return;FX.held.delete(pid);const now=ctx.currentTime;if([...FX.held.values()].includes(id))return;
   if(REPLAY[id]){if(FX.rep&&FX.rep.kind===id)stopRep(now);return;}
   if(id==='filt'){A.lp.frequency.setTargetAtTime(19000,now,.04);A.hp.frequency.setTargetAtTime(20,now,.04);A.lp.Q.setTargetAtTime(.7,now,.04);A.hp.Q.setTargetAtTime(.7,now,.04);}
   else if(id==='echo'){A.dlyIn.gain.setTargetAtTime(0,now,.05);A.dlyFb.gain.setTargetAtTime(.3,now+.3,.7);}
   else if(id==='crush'){const w=A.crushW;if(w){w.parameters.get('mix').setTargetAtTime(0,now,.02);w.parameters.get('drive').setTargetAtTime(1,now+.08,.05);}A.crush.curve=null;A.drive.gain.setTargetAtTime(1,now,.02);A.crushLp.frequency.setTargetAtTime(19000,now,.05);}
-  else if(id==='gate')gateOff();
+  else if(id==='flange'){A.flWet.gain.setTargetAtTime(0,now,.04);A.flFb.gain.setTargetAtTime(0,now+.1,.05);}
+  else if(id==='wash'){A.rvIn.gain.setTargetAtTime(0,now,.05);A.gate.gain.setTargetAtTime(1,now,.08);}
+  else if(id==='pitch'){const w=A.pitchW;if(w){w.parameters.get('mix').setTargetAtTime(0,now,.02);w.parameters.get('semis').setTargetAtTime(0,now+.1,.05);}}
   else if(id==='speed'){T.hold=null;A.wowG.gain.setTargetAtTime(PREF.lofi&&PREF.wobble?9:0,now,.2);}}
 function allOff(){[...FX.held.keys()].forEach(padOff);$$('.pad.on').forEach(p=>p.classList.remove('on'));}
 function buildPads(){const el=$('#grid');el.innerHTML='';const byId={};
