@@ -119,13 +119,16 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) auto;g
 .core{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:44%;height:44%;border-radius:50%;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center;
   background:var(--panel2);border:1px solid var(--line);color:var(--muted);transition:background .15s,color .15s,box-shadow .15s}
+.core.armed{color:var(--text);border-color:color-mix(in srgb,var(--c-keys) 50%,transparent)}
 .core b{font-family:var(--display);font-weight:800;font-size:15px;letter-spacing:.02em;line-height:1.05;text-wrap:balance}
 .core small{font-size:9px;letter-spacing:.12em;font-weight:800;opacity:.8}
 .core.loop{background:var(--rec);color:#fff;border-color:var(--rec);animation:corepulse .6s infinite alternate}
 .core.keep{background:var(--keep);color:var(--ink);border-color:var(--keep);box-shadow:0 0 30px color-mix(in srgb,var(--keep) 60%,transparent)}
 .core.keep small{opacity:.7}
 @keyframes corepulse{from{box-shadow:0 0 8px var(--rec)}to{box-shadow:0 0 34px var(--rec)}}
-.scrap{position:absolute;left:50%;bottom:-2px;transform:translateX(-50%);height:28px;padding:0 14px;border-radius:999px;background:var(--panel);border:1px solid var(--line);
+.scrap{position:absolute;left:50%;bottom:-2px;transform:translateX(-50%);transition:left .15s;}
+.ringwrap.two .scrap{left:34%}.ringwrap.two .scrap.oops{left:66%;color:var(--c-bass)}
+.scrap{height:28px;padding:0 14px;border-radius:999px;background:var(--panel);border:1px solid var(--line);
   color:var(--c-drums);font-family:var(--display);font-weight:800;font-size:10px;letter-spacing:.1em;white-space:nowrap}
 .layers{grid-row:1;grid-column:2;display:flex;flex-direction:column;gap:4px;min-height:0;overflow:hidden}
 #layerList{display:flex;flex-direction:column;gap:4px;min-height:0;overflow:hidden}
@@ -233,6 +236,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) auto;g
         <canvas id="ring"></canvas>
         <button class="core" id="core"><b>PLAY SOMETHING</b><small>ANY PAD</small></button>
         <button class="scrap hidden" id="scrap">SCRAP</button>
+        <button class="scrap oops hidden" id="oops">OOPS</button>
       </div>
       <div class="layers" id="layers"><div class="scenes" id="scenes"><button data-s="0" class="on">A</button><button data-s="1">B</button></div><div id="layerList"></div></div>
       <div class="perf">
@@ -244,9 +248,9 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) auto;g
   </main>
 
   <div class="coach hidden" id="coach">
-    <div><b>1</b>Play any pads</div>
-    <div><b>2</b>Tap <em>LOOP IT</em> in the ring</div>
-    <div><b>3</b>Play more, tap <em class="k">KEEP</em></div>
+    <div><b>1</b>Play to the beat</div>
+    <div><b>2</b>Tap <em>LOOP IT</em> when the phrase is done</div>
+    <div><b>3</b>Practise a part, <em class="k">KEEP</em> it when it's right</div>
     <button class="ok" id="coachOk">GOT IT</button>
   </div>
   <div class="toast" id="toast"></div>
@@ -254,9 +258,9 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) auto;g
 
   <div class="gate" id="gate">
     <h1>LOOP<span>DECK</span></h1>
-    <p><b>Play anything. Tap LOOP IT. It repeats.</b> Everything you play after that becomes a layer you keep or scrap. No record button.</p>
-    <button class="cta" id="power">JAM THE DEMO</button>
-    <div class="alt"><button id="powerFresh">START FROM SCRATCH</button><button id="powerDemo" class="hidden">LOAD THE DEMO</button></div>
+    <p><b>Play to the beat. Tap LOOP IT. It repeats.</b> Then practise each new part over it and tap KEEP when it sounds right. Only your last pass is kept.</p>
+    <button class="cta" id="powerFresh">START A LOOP</button>
+    <div class="alt"><button id="power">JAM THE DEMO</button><button id="powerDemo" class="hidden">LOAD THE DEMO</button></div>
     <div class="hint"><span>HEADPHONES</span><span>&middot;</span><span>LANDSCAPE</span><span>&middot;</span><span>SOUND UP</span></div>
   </div>
 
@@ -441,6 +445,7 @@ function voiceOn(instId,midis,when,vel,hold){
       holdAt(amp.gain,t);amp.gain.setTargetAtTime(0,t,P.r/3);
       const end=t+P.r*1.6+.08;oscs.forEach((o,i)=>{o.osc.stop(end);if(i===0)o.osc.onended=cleanup;});nodes.forEach(nd=>{if(nd.stop&&!oscs.some(o=>o.osc===nd))try{nd.stop(end);}catch(e){}});
       setTimeout(cleanup,(end-ctx.currentTime)*1000+400);},
+    choke(t){t=Math.max(t,ctx.currentTime);holdAt(amp.gain,t);amp.gain.setTargetAtTime(0,t,.04);},
     glideTo(m,t){const f=mtof(m);oscs.forEach(o=>{o.osc.frequency.cancelScheduledValues(t);o.osc.frequency.setTargetAtTime(f*o.ratio,t,P.glide||.03);});
       holdAt(filt.frequency,t);filt.frequency.setTargetAtTime(P.cutoff+P.env*.8,t,.004);filt.frequency.setTargetAtTime(P.cutoff+P.env*.25,t+.02,P.d*.5);},
   };
@@ -463,20 +468,21 @@ async function voiceStart(){
 function onVox(e){
   const inp=e.inputBuffer.getChannelData(0);let sum=0;for(let i=0;i<inp.length;i+=8)sum+=inp[i]*inp[i];VOX.level=Math.min(1,Math.sqrt(sum/(inp.length/8))*4);
   if(!VOX.recording||!PENDING||!PENDING.data||!T.playing)return;
-  const t0=e.playbackTime-VOX.latency;const b0=beatAt(t0);if(b0<0)return;
-  const spb=PENDING.spb,data=PENDING.data,L=loopBeats();const loopLen=T.open?data.length:Math.round(L*spb);
+  const t0=e.playbackTime-VOX.latency;const b0=relBeat(t0);if(b0<0)return;
+  const spb=PENDING.spb,data=PENDING.data,loopLen=data.length;
   let idx=Math.round(b0*spb);
-  for(let i=0;i<inp.length;i++,idx++){const j=T.open?idx:(idx%loopLen);if(j>=0&&j<data.length)data[j]+=inp[i];}
+  if(T.open){for(let i=0;i<inp.length;i++,idx++){if(idx>=0&&idx<loopLen)data[idx]+=inp[i];}}
+  else{for(let i=0;i<inp.length;i++,idx++){data[((idx%loopLen)+loopLen)%loopLen]=inp[i];}}
 }
-function newVoiceTake(){const spb=ctx.sampleRate*60/T.bpm;return {type:'audio',inst:'voice',events:[],mute:false,vol:1,bpm:T.bpm,spb,data:new Float32Array(Math.round(spb*32)+4096),buf:null,beats:0};}
+function newVoiceTake(){const spb=ctx.sampleRate*60/T.bpm;const len=T.open?Math.round(spb*32)+4096:Math.round(loopBeats()*spb);return {type:'audio',inst:'voice',events:[],mute:false,vol:1,bpm:T.bpm,spb,data:new Float32Array(len),buf:null,beats:0};}
 function foldVoice(take,L){
   // fold the recorded data into one loop of L beats and build the playable buffer + ring envelope
   const spb=take.spb,len=Math.round(L*spb);const out=new Float32Array(len);
   for(let i=0;i<take.data.length;i++){const v=take.data[i];if(v)out[i%len]+=v;}
   const buf=ctx.createBuffer(1,len,ctx.sampleRate);buf.copyToChannel(out,0);take.buf=buf;take.beats=L;
-  const segs=96,env=new Float32Array(segs);for(let s=0;s<segs;s++){let m=0;const a=Math.floor(s/segs*len),b=Math.floor((s+1)/segs*len);for(let i=a;i<b;i+=16)m=Math.max(m,Math.abs(out[i]));env[s]=Math.min(1,m*2.2);}take.env=env;
-  return take;
+  take.env=envOf(out,len);return take;
 }
+function envOf(data,len){const segs=96,env=new Float32Array(segs);for(let s=0;s<segs;s++){let m=0;const a=Math.floor(s/segs*len),b=Math.floor((s+1)/segs*len);for(let i=a;i<b;i+=16)m=Math.max(m,Math.abs(data[i]));env[s]=Math.min(1,m*2.2);}return env;}
 function playVoice(take,t,vol){
   const buf=take.buf;if(!buf)return;const s=pitched(ctx.createBufferSource());s.buffer=buf;s.playbackRate.value=T.bpm/take.bpm;
   const g=ctx.createGain();g.gain.value=vol;s.connect(g);g.connect(INST.voice.out);s.start(t);s.stop(t+take.beats*60/(T.bpm*T.rate)+.005);
@@ -484,12 +490,15 @@ function playVoice(take,t,vol){
 }
 /* ===================== state ===================== */
 const S={inst:'drums',quant:true,click:false,swing:0,root:0,scale:'minor',shift:{bass:0,keys:0,lead:0,pad:0},isDemo:false,rotateOk:false,scene:0};
-const T={playing:false,bpm:96,bars:4,open:false,openBeats:4,rate:1,posRef:0,timeRef:0,schedBeat:0,tape:false,timer:null,lastTick:0,sceneQ:null};
+const T={playing:false,bpm:96,bars:4,open:false,openBeats:4,loopStart:0,rate:1,posRef:0,timeRef:0,schedBeat:0,tape:false,timer:null,lastTick:0,sceneQ:null};
 const SCENES=[{takes:[],bars:4},{takes:[],bars:4}];
 let TAKES=SCENES[0].takes;   // kept layers of the current scene: {events:[], mute, vol, inst, type?, buf?}
 let PENDING=null;            // the layer being played right now
 const UNDO=[];
-const MAX_TAKES=8,SWING=[0,.1,.2,.3];
+const MAX_TAKES=8,SWING=[0,.1,.2,.3],CHOKE={keys:1,pad:1};
+const relBeat=t=>beatAt(t)-T.loopStart;
+function snapBars(r){if(r<.6)return 1;let best=1,bd=1e9;for(const b of [1,2,4,8]){const d=Math.abs(Math.log2(r)-Math.log2(b));if(d<bd){bd=d;best=b;}}return best;}
+function dedupe(evs){const seen=new Set();return evs.filter(e=>{const k=(e.k||(e.notes||[]).join('.'))+'@'+Math.round(e.t*8);if(seen.has(k))return false;seen.add(k);return true;});}
 const loopBeats=()=>T.open?T.openBeats:T.bars*4;
 const bps=()=>T.bpm/60*T.rate;
 const beatAt=t=>T.posRef+(t-T.timeRef)*bps();
@@ -510,7 +519,7 @@ function startTransport(at){
 }
 function stopTransport(){
   T.playing=false;T.tape=false;T.sceneQ=null;clearInterval(T.timer);T.timer=null;T.rate=1;
-  if(T.open){PENDING=null;T.open=false;}
+  if(T.open){PENDING=null;T.open=false;}T.loopStart=0;
   VOX.recording=false;
   if(A){const now=ctx.currentTime;A.pitchBus.offset.cancelScheduledValues(now);A.pitchBus.offset.setTargetAtTime(0,now+.05,.01);A.master.gain.setTargetAtTime(.9,now+.1,.03);}
   $('#play').classList.remove('on');$('#play').innerHTML='&#9654;';$('#tape').classList.remove('on');
@@ -519,12 +528,13 @@ function stopTransport(){
 function swung(cand){const p16=cand*4,r=Math.round(p16);return (r%2!==0&&Math.abs(p16-r)<.1)?cand+SWING[S.swing]*.25:cand;}
 function scheduleRange(a,b){
   const L=loopBeats();
-  const layers=TAKES.filter(t=>!t.mute);if(PENDING)layers.push(PENDING);
+  const layers=TAKES.filter(t=>!t.mute);   // a pending layer is live only: nothing repeats until you KEEP it
   for(const layer of layers){const vol=layer.vol===undefined?1:layer.vol;
-    if(layer.type==='audio'&&(layer.buf||layer===PENDING)){let cand=Math.ceil(a/L)*L;while(cand<b){if(layer===PENDING)foldVoice(layer,L);playVoice(layer,timeOf(cand),vol);cand+=L;}}
+    if(layer.type==='audio'&&layer.buf){let cand=Math.ceil(a/L)*L;while(cand<b){playVoice(layer,timeOf(cand),vol);cand+=L;}}
     for(const ev of layer.events){const e=((ev.t%L)+L)%L;let cand=e+Math.ceil((a-e)/L)*L;
-      while(cand<b){const tm=timeOf(swung(cand));if(!(ev.lt!==undefined&&Math.abs(tm-ev.lt)<.2))fire(ev,tm,vol);cand+=L;}}}
-  if(S.click)for(let bt=Math.ceil(a);bt<b;bt++)clickTick(timeOf(bt),((bt%L)+L)%L===0);
+      while(cand<b){const tm=timeOf(swung(cand));if(!(ev.lt!==undefined&&Math.abs(tm-ev.lt)<.2)){const v=fire(ev,tm,vol);
+        if(CHOKE[ev.inst]){if(layer.last&&layer.last.choke)layer.last.choke(tm);layer.last=v;}}cand+=L;}}}
+  if(S.click)for(let bt=Math.ceil(a-T.loopStart);bt<b-T.loopStart;bt++)clickTick(timeOf(bt+T.loopStart),((bt%L)+L)%L===0);
 }
 function tick(){
   if(!T.playing)return;
@@ -535,44 +545,51 @@ function tick(){
   T.lastTick=now;
   let a=T.schedBeat,b=beatAt(now+LOOK);
   if(b<=a)return;
-  if(T.open){T.schedBeat=b;if(S.click)for(let bt=Math.ceil(a);bt<b;bt++)clickTick(timeOf(bt),bt%4===0);return;}
+  if(T.open){T.schedBeat=b;if(S.click)for(let bt=Math.ceil(a-T.loopStart);bt<b-T.loopStart;bt++)clickTick(timeOf(bt+T.loopStart),bt%4===0);return;}
   if(T.sceneQ!==null){const sw=Math.ceil(a/4)*4;
     if(sw<b){scheduleRange(a,sw);const t=timeOf(sw);const q=T.sceneQ;T.sceneQ=null;applyScene(q);T.timeRef=t;T.posRef=0;a=0;b=beatAt(now+LOOK);}}
   scheduleRange(a,b);
   vizQ.sort((x,y)=>x.t-y.t);T.schedBeat=b;
 }
 function fire(ev,t,vol){
-  const v=ev.v*vol;
-  if(ev.type==='drum')drum(ev.k,t,v);else voiceOn(ev.inst,ev.notes,t,v,ev.d*60/(T.bpm*T.rate));
-  vizQ.push({t,inst:ev.inst,pad:ev.pad,ev});
+  const v=ev.v*vol;let voice=null;
+  if(ev.type==='drum')drum(ev.k,t,v);else voice=voiceOn(ev.inst,ev.notes,t,v,ev.d*60/(T.bpm*T.rate));
+  vizQ.push({t,inst:ev.inst,pad:ev.pad,ev});return voice;
 }
 
 /* ===================== looper: play first, loop after ===================== */
 function snapshot(){UNDO.push({scene:S.scene,takes:TAKES.slice()});if(UNDO.length>30)UNDO.shift();}
 function noteStarts(inst,now){
-  if(!T.playing){T.open=true;T.openBeats=4;startTransport(now);PENDING=inst.id==='voice'?newVoiceTake():{events:[],inst:inst.id,vol:1};S.isDemo=false;toast('Clock started. Tap LOOP IT when you have a phrase');}
-  else if(!PENDING){PENDING=inst.id==='voice'?newVoiceTake():{events:[],inst:inst.id,vol:1};S.isDemo=false;}
+  const mk=()=>inst.id==='voice'?newVoiceTake():{events:[],inst:inst.id,vol:1};
+  if(!T.playing){T.loopStart=0;T.open=true;T.openBeats=4;startTransport(now);PENDING=mk();S.click=S.click;S.isDemo=false;toast('Clock started. Tap LOOP IT when the phrase is done');}
+  else if(!TAKES.length&&!PENDING){T.loopStart=Math.round(beatAt(now));T.open=true;T.openBeats=4;PENDING=mk();S.isDemo=false;toast('First loop. Tap LOOP IT when the phrase is done');}
+  else if(!PENDING){PENDING=mk();S.isDemo=false;toast('New part. Practise it, then KEEP the last pass');}
   else if(inst.id==='voice'&&PENDING.type!=='audio'){const v=newVoiceTake();v.events=PENDING.events;PENDING=v;}
 }
 function finalizePending(){
   const take=PENDING;PENDING=null;if(take.type==='audio'){VOX.recording=false;foldVoice(take,T.bars*4);}
+  take.events.forEach(e=>{delete e.u;});delete take.lastU;
   if(!take.vol)take.vol=1;take.mute=false;return take;
 }
 function loopIt(){
   if(!A)return;
   if(T.open&&PENDING){
-    const pos=beatAt(ctx.currentTime);const bars=Math.max(1,Math.min(8,Math.round(pos/4)));
-    T.open=false;T.bars=bars;SCENES[S.scene].bars=bars;snapshot();TAKES.push(finalizePending());S.isDemo=false;
-    syncTop();toast('Looping '+bars+(bars>1?' bars':' bar')+'. Play more to add a layer');hideCoach();
+    const now=ctx.currentTime;const elapsed=relBeat(now);const bars=snapBars(elapsed/4);const L=bars*4;
+    // the loop's beat 0 becomes the moment the first phrase started
+    T.posRef=elapsed;T.timeRef=now;T.loopStart=0;T.schedBeat=elapsed;T.open=false;T.bars=bars;SCENES[S.scene].bars=bars;
+    snapshot();const take=finalizePending();take.events=dedupe(take.events.map(e=>({...e,t:((e.t%L)+L)%L})));TAKES.push(take);S.isDemo=false;
+    syncTop();toast('Looping '+bars+(bars>1?' bars':' bar')+'. Pick a sound and practise a part over it');hideCoach();
   }else if(PENDING){
     if(TAKES.length>=MAX_TAKES){toast('Loop is full. Undo or clear a layer');return;}
-    snapshot();TAKES.push(finalizePending());S.isDemo=false;toast('Layer kept');
+    if(!PENDING.events.length&&PENDING.type!=='audio'){toast('Play a part first');return;}
+    snapshot();TAKES.push(finalizePending());S.isDemo=false;toast('Kept your last pass');
   }else{toast('Play some pads first');return;}
   save();updateCore();renderLayers();updateVoiceUI();
 }
+function oops(){if(!PENDING||!PENDING.events.length)return;PENDING.events.pop();toast('Last hit removed');}
 function scrap(){
   if(!PENDING)return;VOX.recording=false;
-  if(T.open){stopTransport();toast('Scrapped. Play again whenever you are ready');}
+  if(T.open){PENDING=null;T.open=false;T.loopStart=0;toast('Scrapped. Play again on the beat');}
   else{PENDING=null;toast('Scrapped');}
   save();updateCore();renderLayers();updateVoiceUI();
 }
@@ -597,10 +614,11 @@ function applyScene(i){
   TAKES=to.takes;T.bars=to.bars;syncTop();updateCore();renderLayers();save();
 }
 function updateCore(){
-  const c=$('#core'),sc=$('#scrap');c.className='core';
-  if(T.open&&PENDING){c.classList.add('loop');c.innerHTML='<b>LOOP IT</b><small id="coreBars">1 BAR</small>';sc.classList.remove('hidden');sc.textContent='CANCEL';}
-  else if(PENDING){c.classList.add('keep');c.innerHTML='<b>KEEP</b><small>THIS LAYER</small>';sc.classList.remove('hidden');sc.textContent='SCRAP';}
-  else if(TAKES.length){c.innerHTML='<b>PLAY TO ADD</b><small>A LAYER</small>';sc.classList.add('hidden');}
+  const c=$('#core'),sc=$('#scrap'),oo=$('#oops'),w=$('#ringwrap');c.className='core';oo.classList.add('hidden');w.classList.remove('two');
+  if(T.open&&PENDING){c.classList.add('loop');c.innerHTML='<b>LOOP IT</b><small id="coreBars">1 BAR</small>';sc.classList.remove('hidden');sc.textContent='CANCEL';oo.classList.remove('hidden');w.classList.add('two');}
+  else if(PENDING){c.classList.add('keep');c.innerHTML='<b>KEEP</b><small>LAST PASS</small>';sc.classList.remove('hidden');sc.textContent='SCRAP';}
+  else if(TAKES.length){c.innerHTML='<b>PLAY TO ADD</b><small>A PART</small>';sc.classList.add('hidden');}
+  else if(T.playing){c.classList.add('armed');c.innerHTML='<b>PLAY ON<br>THE BEAT</b><small>FIRST HIT STARTS THE LOOP</small>';sc.classList.add('hidden');}
   else{c.innerHTML='<b>PLAY SOMETHING</b><small>ANY PAD</small>';sc.classList.add('hidden');}
 }
 function renderLayers(){
@@ -669,14 +687,15 @@ function padDown(pid,el){
   active.set(pid,a);
 }
 function recordEvent(a,p,inst,now){
-  const fresh=!T.playing||!PENDING;
+  const wasStopped=!T.playing,fresh=wasStopped||!PENDING;
   noteStarts(inst,now);
-  const L=loopBeats();const bNow=T.open&&fresh?0:beatAt(now);const q=S.quant?Math.round(bNow*4)/4:bNow;
-  const ev={t:((q%L)+L)%L,inst:inst.id,type:p.type,v:1,pad:p.key,lt:now,d:.25};if(p.type==='drum')ev.k=p.k;else ev.notes=p.notes;
+  const L=loopBeats();const bNow=wasStopped?0:relBeat(now);const q=S.quant?Math.round(bNow*4)/4:bNow;
+  const ev={t:T.open?Math.max(0,q):((q%L)+L)%L,inst:inst.id,type:p.type,v:1,pad:p.key,lt:now,d:.25};if(p.type==='drum')ev.k=p.k;else ev.notes=p.notes;
+  if(!T.open){ev.u=q;PENDING.lastU=q;PENDING.events=PENDING.events.filter(e=>e.u===undefined||e.u>q-L+1e-6);}
   PENDING.events.push(ev);a.ev=ev;a.bOn=bNow;
   if(fresh){updateCore();renderLayers();}
 }
-function finishRec(a,now){if(a.ev&&a.ev.type==='note'){const L=loopBeats();a.ev.d=Math.min(L,Math.max(.08,beatAt(now)-a.bOn));a.ev=null;}}
+function finishRec(a,now){if(a.ev&&a.ev.type==='note'){const L=loopBeats();a.ev.d=Math.min(L,Math.max(.08,relBeat(now)-a.bOn));a.ev=null;}}
 function padUp(pid){
   const a=active.get(pid);if(!a)return;active.delete(pid);
   const now=A?ctx.currentTime:0;a.el.classList.remove('on');
@@ -748,14 +767,14 @@ function build(on){if(!A)return;const now=ctx.currentTime;$('#build').classList.
   else{const r=A.riser;if(r){holdAt(r.g.gain,now);r.g.gain.setTargetAtTime(0,now,.03);r.n.stop(now+.2);r.n.onended=()=>{unpitch(r.n);r.n.disconnect();r.f.disconnect();r.g.disconnect();};A.riser=null;}
     A.hp.frequency.cancelScheduledValues(now);A.hp.frequency.setTargetAtTime(20,now,.01);drum('crash',now,1);drum('kick',now,1);
     const d=$('#drop');d.classList.remove('on');void d.offsetWidth;d.classList.add('on');}}
-function tapeStop(){if(!A||!T.playing||T.tape)return;if(T.open){scrap();return;}T.tape=true;$('#tape').classList.add('on');toast('Tape stop');}
+function tapeStop(){if(!A||!T.playing||T.tape)return;if(T.open){scrap();return;}if(!TAKES.length){stopTransport();return;}T.tape=true;$('#tape').classList.add('on');toast('Tape stop');}
 
 /* ===================== loop ring ===================== */
 const rc=$('#ring'),rg=rc.getContext('2d');let RS=0;
 function sizeRing(){const w=$('#ringwrap');const h=w.clientHeight;w.style.width=h+'px';RS=h;const d=Math.min(2,window.devicePixelRatio||1);rc.width=RS*d;rc.height=RS*d;rg.setTransform(d,0,0,d,0,0);}
 function drawRing(now){
   if(!RS)return;const s=RS,cx=s/2,cy=s/2,R=s/2-5,r0=s*.235;rg.clearRect(0,0,s,s);
-  const L=loopBeats();const pos=T.playing?((beatAt(now)%L)+L)%L:0;const ang=t=>-Math.PI/2+t/L*Math.PI*2;
+  const L=loopBeats();const pos=T.playing?((relBeat(now)%L)+L)%L:0;const ang=t=>-Math.PI/2+t/L*Math.PI*2;
   const disc=rg.createRadialGradient(cx,cy,r0,cx,cy,R);disc.addColorStop(0,'rgba(255,255,255,.05)');disc.addColorStop(1,'rgba(255,255,255,.015)');
   rg.fillStyle=disc;rg.beginPath();rg.arc(cx,cy,R,0,Math.PI*2);rg.fill();
   if(T.playing){rg.beginPath();rg.moveTo(cx,cy);rg.arc(cx,cy,R,ang(pos)-.9,ang(pos));rg.closePath();rg.fillStyle='rgba(255,255,255,.045)';rg.fill();}
@@ -776,7 +795,7 @@ function drawRing(now){
     rg.restore();});
   rg.lineWidth=1;for(let b=0;b<L;b++){const a=ang(b);const bar=b%4===0;rg.strokeStyle=bar?'rgba(255,255,255,.35)':'rgba(255,255,255,.12)';
     rg.beginPath();rg.moveTo(cx+Math.cos(a)*(R-(bar?8:4)),cy+Math.sin(a)*(R-(bar?8:4)));rg.lineTo(cx+Math.cos(a)*R,cy+Math.sin(a)*R);rg.stroke();}
-  if(T.open&&T.playing){const bars=Math.max(1,Math.round(beatAt(now)/4));const el=$('#coreBars');if(el)el.textContent=(bars>8?'8+':bars)+(bars===1?' BAR':' BARS');}
+  if(T.open&&T.playing){const bars=snapBars(relBeat(now)/4);const el=$('#coreBars');if(el)el.textContent=bars+(bars===1?' BAR':' BARS');}
   if(T.playing){const a=ang(pos);rg.save();rg.strokeStyle='#fff';rg.lineWidth=2;rg.shadowColor='#fff';rg.shadowBlur=10;rg.lineCap='round';
     rg.beginPath();rg.moveTo(cx+Math.cos(a)*(r0+2),cy+Math.sin(a)*(r0+2));rg.lineTo(cx+Math.cos(a)*(R+2),cy+Math.sin(a)*(R+2));rg.stroke();rg.restore();}
 }
@@ -792,11 +811,13 @@ function frame(ts){
   requestAnimationFrame(frame);const dt=Math.min(.05,(ts-lastFrame)/1000||.016);lastFrame=ts;
   g2.clearRect(0,0,W,H);
   const now=A?ctx.currentTime:0;
-  if(T.open&&T.playing){const nb=Math.max(4,Math.ceil((beatAt(now)+.01)/4)*4);if(nb!==T.openBeats)T.openBeats=nb;}
+  if(T.open&&T.playing){const nb=Math.max(4,Math.ceil((relBeat(now)+.01)/4)*4);if(nb!==T.openBeats)T.openBeats=nb;}
+  if(PENDING&&PENDING.type==='audio'&&now-(PENDING.envAt||0)>.2){PENDING.envAt=now;PENDING.env=envOf(PENDING.data,T.open?Math.min(PENDING.data.length,Math.round(T.openBeats*PENDING.spb)):PENDING.data.length);}
+  if(T.playing){const L=loopBeats();const fr=((relBeat(now)%1)+1)%1;$('#core').style.transform='translate(-50%,-50%) scale('+(1+.035*Math.max(0,1-fr*3))+')';}
   while(vizQ.length&&vizQ[0].t<=now+.005){const q=vizQ.shift();if(now-q.t>.3)continue;q.ev.f=q.t;
     if(q.inst===S.inst){const p=PADS.find(x=>x.key===q.pad);if(p){p.el.classList.add('lit');setTimeout(()=>p.el.classList.remove('lit'),110);spawn(p.el,INST[q.inst].css,4);}}}
-  if(T.playing){const L=loopBeats();const pos=((beatAt(now)%L)+L)%L;const beat=Math.floor(pos);const frac=pos-beat;const pulse=Math.max(0,1-frac*2.2);
-    if(pulse>0&&!T.open){const c=cssColor((INST[S.inst]||INST.lead).css);const grd=g2.createRadialGradient(W*.3,H*.6,10,W*.3,H*.6,W*.5);grd.addColorStop(0,hexA(c,.10*pulse*(beat%4===0?1.6:1)));grd.addColorStop(1,hexA(c,0));g2.fillStyle=grd;g2.fillRect(0,0,W,H);}}
+  if(T.playing){const L=loopBeats();const pos=((relBeat(now)%L)+L)%L;const beat=Math.floor(pos);const frac=pos-beat;const pulse=Math.max(0,1-frac*2.2);
+    if(pulse>0){const c=cssColor((INST[S.inst]||INST.lead).css);const grd=g2.createRadialGradient(W*.3,H*.6,10,W*.3,H*.6,W*.5);grd.addColorStop(0,hexA(c,.10*pulse*(beat%4===0?1.6:1)));grd.addColorStop(1,hexA(c,0));g2.fillStyle=grd;g2.fillRect(0,0,W,H);}}
   for(let i=parts.length-1;i>=0;i--){const p=parts[i];p.life-=dt*2.2;if(p.life<=0){parts.splice(i,1);continue;}p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=160*dt;
     g2.globalAlpha=Math.max(0,p.life);g2.fillStyle=p.col;g2.beginPath();g2.arc(p.x,p.y,p.r*p.life,0,Math.PI*2);g2.fill();}
   g2.globalAlpha=1;
@@ -851,7 +872,7 @@ function wire(){
   Object.keys(SCALES).forEach(k=>{const o=document.createElement('option');o.value=k;o.textContent=SCALES[k].name;$('#scale').appendChild(o);});
   $('#root').addEventListener('change',e=>{S.root=+e.target.value;buildPads();save();});
   $('#scale').addEventListener('change',e=>{S.scale=e.target.value;buildPads();save();});
-  $('#play').addEventListener('click',()=>{if(!A)return;if(T.playing)stopTransport();else if(TAKES.length)startTransport();else toast('Play any pad to start');});
+  $('#play').addEventListener('click',()=>{if(!A)return;if(T.playing)stopTransport();else{startTransport();updateCore();}});
   $('#bpmDown').addEventListener('click',()=>setBpm(T.bpm-1));$('#bpmUp').addEventListener('click',()=>setBpm(T.bpm+1));
   let rep;const repeat=(btn,fn)=>{btn.addEventListener('pointerdown',()=>{clearInterval(rep);let n=0;rep=setInterval(()=>{if(++n>6)fn();},80);});['pointerup','pointercancel','pointerleave'].forEach(ev=>btn.addEventListener(ev,()=>clearInterval(rep)));};
   repeat($('#bpmDown'),()=>setBpm(T.bpm-1));repeat($('#bpmUp'),()=>setBpm(T.bpm+1));
@@ -867,7 +888,7 @@ function wire(){
   $('#full').addEventListener('click',()=>{const el=document.documentElement;const req=el.requestFullscreen||el.webkitRequestFullscreen;if(document.fullscreenElement){document.exitFullscreen();return;}
     if(req)try{Promise.resolve(req.call(el)).catch(()=>toast('Full screen not allowed here'));}catch(e){toast('Full screen not allowed here');}else toast('Full screen not available');});
   $('#core').addEventListener('click',loopIt);
-  $('#scrap').addEventListener('click',scrap);
+  $('#scrap').addEventListener('click',scrap);$('#oops').addEventListener('click',oops);
   $('#coachOk').addEventListener('click',hideCoach);
   $('#vbtn').addEventListener('click',voiceTap);
   $$('#scenes button').forEach(b=>b.addEventListener('click',()=>switchScene(+b.dataset.s)));
@@ -879,7 +900,7 @@ function wire(){
   if(window.visualViewport)window.visualViewport.addEventListener('resize',sizeCanvas);
   $('#rotateAnyway').addEventListener('click',()=>{S.rotateOk=true;$('#rotate').classList.add('hidden');});
   const power=mode=>{if(A)return;buildAudio();ctx.resume().then(()=>{$('#gate').classList.add('hidden');sizeCanvas();
-    if(mode==='fresh'){setTakes([]);PENDING=null;S.isDemo=false;UNDO.length=0;save();selectInst('drums');toast('Play any pad. The clock starts with your first hit');}
+    if(mode==='fresh'){setTakes([]);PENDING=null;S.isDemo=false;S.click=true;UNDO.length=0;syncTop();save();selectInst('drums');startTransport();toast('Feel the beat, then play. Your first hit starts the loop');}
     else{if(mode==='demo'||!TAKES.length){loadDemo();syncTop();buildPads();save();}startTransport();toast('Play over the groove, then tap KEEP to add your layer');}
     updateCore();renderLayers();showCoach();});};
   $('#power').addEventListener('click',()=>power('go'));$('#powerFresh').addEventListener('click',()=>power('fresh'));$('#powerDemo').addEventListener('click',()=>power('demo'));
