@@ -870,10 +870,19 @@ let latestStatus=null;
 
 // ---------- audio engine ----------
 let audioInit=null;
+// Never await resume(): on iOS it only completes inside a tap, so loading would stall. Create the
+// engine, and nudge it to resume from every gesture instead.
 async function ensureAudio(){
-  if(ctx) { if(ctx.state!=='running') await ctx.resume(); return ctx; }
   if(!audioInit) audioInit=initAudio();
-  return audioInit;
+  const c=await audioInit; kickResume(); return c;
+}
+function kickResume(){ if(ctx && ctx.state!=='running'){ ctx.resume().then(updateCtxPill).catch(()=>{}); } }
+let mediaUnlocked=false;
+function unlockMedia(){ // iOS: a playing media element moves the audio session out of the "silent switch" category
+  if(mediaUnlocked) return; mediaUnlocked=true;
+  try{ const a=document.createElement('audio'); a.setAttribute('playsinline',''); a.loop=true; a.volume=0.01;
+    a.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQAAAAA=';
+    a.play().catch(()=>{}); window._unlockAudio=a; }catch(_){ }
 }
 async function initAudio(){
   const c=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
@@ -895,19 +904,21 @@ async function initAudio(){
   for(const k in params) node.port.postMessage({type:'param',name:k,value:params[k]});
   node.port.postMessage({type:'fft',size:+$('#fftSel').value});
   node.port.postMessage({type:'loop',on:loopOn});
-  if(ctx.state!=='running') await ctx.resume();
   updateCtxPill();
   ctx.onstatechange=updateCtxPill;
   return ctx;
 }
-function updateCtxPill(){ const p=$('#ctxState'); if(ctx&&ctx.state==='running'){p.textContent='audio on · '+Math.round(ctx.sampleRate/1000)+' kHz';p.className='pill ok';} else {p.textContent='audio off';p.className='pill warn';} }
+function updateCtxPill(){ const p=$('#ctxState'); if(ctx&&ctx.state==='running'){p.textContent='audio on · '+Math.round(ctx.sampleRate/1000)+' kHz';p.className='pill ok';} else if(ctx){p.textContent='tap ▶ Play to start audio';p.className='pill warn';} else {p.textContent='audio off';p.className='pill warn';} }
 function send(m){ if(node) node.port.postMessage(m); }
 function onWorkletMsg(m){
   if(m.type==='status'){ latestStatus=m; }
   else if(m.type==='ended'){ setPlaying(false); }
   else if(m.type==='recdata'){ finishRecording(m.chunks,m.sr); }
 }
-document.addEventListener('pointerdown', ()=>{ ensureAudio().catch(console.error); }, {capture:true});
+const gesture=()=>{ unlockMedia(); ensureAudio().catch(console.error); kickResume(); };
+document.addEventListener('pointerdown', gesture, {capture:true});
+document.addEventListener('touchend', gesture, {capture:true, passive:true});
+document.addEventListener('keydown', gesture, {capture:true});
 document.addEventListener('click', e=>{ const b=e.target.closest('button'); if(b) b.blur(); });
 
 // ---------- params ----------
@@ -961,14 +972,16 @@ drop.addEventListener('click',e=>{ if(e.target!==fileIn){ try{ fileIn.click(); }
 drop.ondragover=e=>{e.preventDefault();drop.classList.add('over');};
 drop.ondragleave=()=>drop.classList.remove('over');
 drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over'); if(e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);};
-fileIn.onchange=()=>{ if(fileIn.files[0]) loadFile(fileIn.files[0]); fileIn.value=''; };
+const onPick=()=>{ const f=fileIn.files&&fileIn.files[0]; if(f){ loadFile(f); } fileIn.value=''; };
+fileIn.addEventListener('change',onPick); fileIn.addEventListener('input',onPick);
 async function loadFile(file){
   $('#songInfo').textContent='decoding '+file.name+'…';
   try{
     await ensureAudio();
     if(!node) throw new Error('audio engine not running');
-    const ab=await file.arrayBuffer();
-    songBuffer=await ctx.decodeAudioData(ab);
+    const ab=await (file.arrayBuffer ? file.arrayBuffer() : new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=()=>rej(r.error); r.readAsArrayBuffer(file); }));
+    $('#songInfo').textContent='decoding '+file.name+' ('+(ab.byteLength/1e6).toFixed(1)+' MB)…';
+    songBuffer=await new Promise((res,rej)=>{ const pr=ctx.decodeAudioData(ab,res,rej); if(pr&&pr.then) pr.then(res,rej); });
     const L=songBuffer.getChannelData(0), R=songBuffer.numberOfChannels>1?songBuffer.getChannelData(1):L;
     const Lc=new Float32Array(L), Rc=new Float32Array(R);
     duration=songBuffer.duration;
