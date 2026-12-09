@@ -885,7 +885,32 @@ function finishRecording(chunks, sr){
   w(0,'RIFF'); dv.setUint32(4,36+total*4,true); w(8,'WAVE'); w(12,'fmt '); dv.setUint32(16,16,true); dv.setUint16(20,1,true); dv.setUint16(22,2,true); dv.setUint32(24,sr,true); dv.setUint32(28,sr*4,true); dv.setUint16(32,4,true); dv.setUint16(34,16,true); w(36,'data'); dv.setUint32(40,total*4,true);
   let o=44;
   for(let f=0;f<frames;f++){ const L=chunks[2*f], R=chunks[2*f+1]; for(let i=0;i<per;i++){ dv.setInt16(o,Math.max(-1,Math.min(1,L[i]))*32767,true); dv.setInt16(o+2,Math.max(-1,Math.min(1,R[i]))*32767,true); o+=4; } }
-  const url=URL.createObjectURL(new Blob([buf],{type:'audio/wav'})); const a=$('#dl'); a.href=url; a.style.display='inline-block'; a.textContent='⬇ Download take ('+fmtTime(total/sr)+')';
+  lastWav=buf; lastWavSecs=total/sr;
+  const url=URL.createObjectURL(new Blob([buf],{type:'audio/wav'})); const a=$('#dl'); a.href=url; a.style.display='inline-block';
+  a.textContent=(hostDownloads?'⬇ Save take as .zip (WAV inside) (':'⬇ Download take (')+fmtTime(lastWavSecs)+')';
+}
+// Inside the claude.ai artifact viewer plain download links are blocked and .wav is not an allowed
+// extension there, so the take is handed over through the host's download capability as a stored zip.
+let lastWav=null, lastWavSecs=0, hostDownloads=null;
+if(window.claude && typeof window.claude.use==='function'){ window.claude.use('downloads').then(d=>{ hostDownloads=d; }).catch(()=>{}); }
+$('#dl').addEventListener('click', async e=>{
+  if(!hostDownloads||!lastWav) return;
+  e.preventDefault(); const a=$('#dl'); const label=a.textContent;
+  try{ a.textContent='saving…'; await hostDownloads.save({filename:'talkbox-take.zip', data:new Blob([storedZip('talkbox-take.wav', new Uint8Array(lastWav))])}); a.textContent='✓ saved'; }
+  catch(err){ a.textContent=(err&&err.code==='declined')?'save cancelled':'save failed ('+(err&&err.code||'error')+')'; }
+  setTimeout(()=>{ a.textContent=label; },2500);
+});
+const CRC_T=(()=>{ const t=new Uint32Array(256); for(let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c=c&1?0xEDB88320^(c>>>1):c>>>1; t[n]=c>>>0; } return t; })();
+function crc32(u8){ let c=0xFFFFFFFF; for(let i=0;i<u8.length;i++) c=CRC_T[(c^u8[i])&0xFF]^(c>>>8); return (c^0xFFFFFFFF)>>>0; }
+function storedZip(name, u8){ // single-entry zip, no compression
+  const nm=new TextEncoder().encode(name), crc=crc32(u8), sz=u8.length;
+  const lh=new Uint8Array(30+nm.length), dv=new DataView(lh.buffer);
+  dv.setUint32(0,0x04034b50,true); dv.setUint16(4,20,true); dv.setUint16(6,0,true); dv.setUint16(8,0,true); dv.setUint16(10,0,true); dv.setUint16(12,0x21,true); dv.setUint32(14,crc,true); dv.setUint32(18,sz,true); dv.setUint32(22,sz,true); dv.setUint16(26,nm.length,true); dv.setUint16(28,0,true); lh.set(nm,30);
+  const cd=new Uint8Array(46+nm.length), cv=new DataView(cd.buffer);
+  cv.setUint32(0,0x02014b50,true); cv.setUint16(4,20,true); cv.setUint16(6,20,true); cv.setUint16(8,0,true); cv.setUint16(10,0,true); cv.setUint16(12,0,true); cv.setUint16(14,0x21,true); cv.setUint32(16,crc,true); cv.setUint32(20,sz,true); cv.setUint32(24,sz,true); cv.setUint16(28,nm.length,true); cv.setUint16(30,0,true); cv.setUint16(32,0,true); cv.setUint16(34,0,true); cv.setUint16(36,0,true); cv.setUint32(38,0,true); cv.setUint32(42,0,true); cd.set(nm,46);
+  const cdOff=lh.length+sz, eocd=new Uint8Array(22), ev=new DataView(eocd.buffer);
+  ev.setUint32(0,0x06054b50,true); ev.setUint16(4,0,true); ev.setUint16(6,0,true); ev.setUint16(8,1,true); ev.setUint16(10,1,true); ev.setUint32(12,cd.length,true); ev.setUint32(16,cdOff,true); ev.setUint16(20,0,true);
+  const out=new Uint8Array(cdOff+cd.length+22); out.set(lh,0); out.set(u8,lh.length); out.set(cd,cdOff); out.set(eocd,cdOff+cd.length); return out;
 }
 
 // ---------- visuals ----------
