@@ -119,12 +119,12 @@ kbd{background:#0a0c14;border:1px solid var(--line);border-radius:4px;padding:0 
 <!-- MIXER + PRESETS -->
 <div class="grid cols3">
   <div class="card" style="grid-column:span 1">
-    <h2>Mixer <span class="hint">what you hear</span></h2>
+    <h2>Mixer <button id="soloBtn" title="Mute the backing so you hear only what the keyboard is doing to the voice" style="padding:4px 10px;font-size:12px">Solo voice</button></h2>
     <div class="mixer">
-      <div class="strip"><div class="name">Backing</div><input type="range" data-param="gInst" min="0" max="1.5" step="0.01" value="0.8"><div class="val"></div><div class="meter"><i id="mInst"></i></div></div>
+      <div class="strip"><div class="name">Backing</div><input type="range" data-param="gInst" min="0" max="1.5" step="0.01" value="0.7"><div class="val"></div><div class="meter"><i id="mInst"></i></div></div>
       <div class="strip"><div class="name">Dry voice</div><input type="range" data-param="gDry" min="0" max="1.5" step="0.01" value="0"><div class="val"></div><div class="meter"><i id="mDry"></i></div></div>
-      <div class="strip"><div class="name">Talk box</div><input type="range" data-param="gVoc" min="0" max="2" step="0.01" value="1"><div class="val"></div><div class="meter"><i id="mVoc"></i></div></div>
-      <div class="strip"><div class="name">Auto-tune</div><input type="range" data-param="gTune" min="0" max="1.5" step="0.01" value="0"><div class="val"></div><div class="meter"><i id="mTune"></i></div></div>
+      <div class="strip"><div class="name">Talk box</div><input type="range" data-param="gVoc" min="0" max="2" step="0.01" value="0"><div class="val"></div><div class="meter"><i id="mVoc"></i></div></div>
+      <div class="strip"><div class="name">Vocal keys</div><input type="range" data-param="gTune" min="0" max="1.5" step="0.01" value="1"><div class="val"></div><div class="meter"><i id="mTune"></i></div></div>
     </div>
     <div class="ctl" style="margin-top:10px"><label>Master <b></b></label><input type="range" data-param="master" min="0" max="1.5" step="0.01" value="1"></div>
   </div>
@@ -136,7 +136,7 @@ kbd{background:#0a0c14;border:1px solid var(--line);border-radius:4px;padding:0 
     <div class="ctls">
       <div class="ctl"><label>Strength <b></b></label><input type="range" data-param="iso" min="0.3" max="5" step="0.01" value="1.5"></div>
       <div class="ctl"><label>De-drum <b></b></label><input type="range" data-param="dedrum" min="0" max="1" step="0.01" value="0.7"></div>
-      <div class="ctl" title="How hard the singer is removed from the backing track. 1 = everything centred in the vocal band goes (classic karaoke cancel)."><label>Remove from backing <b></b></label><input type="range" data-param="removal" min="0" max="1" step="0.01" value="0.85"></div>
+      <div class="ctl" title="How hard the singer is removed from the backing track. 1 = everything centred in the vocal band goes (classic karaoke cancel)."><label>Remove from backing <b></b></label><input type="range" data-param="removal" min="0" max="1" step="0.01" value="1"></div>
       <div class="ctl"><label>Low cut (Hz) <b></b></label><input type="range" data-param="isoLo" min="40" max="400" step="1" value="100"></div>
       <div class="ctl"><label>High cut (Hz) <b></b></label><input type="range" data-param="isoHi" min="2000" max="16000" step="50" value="11000"></div>
       <div class="ctl"><label>Voice gate <b></b></label><input type="range" data-param="gate" min="0" max="1" step="0.01" value="0.25"></div>
@@ -147,7 +147,7 @@ kbd{background:#0a0c14;border:1px solid var(--line);border-radius:4px;padding:0 
 <div class="grid cols3">
   <!-- TALK BOX -->
   <div class="card">
-    <h2>Talk box <span class="hint">the voice shapes a synth you play</span></h2>
+    <h2>Talk box <span class="hint">replaces the singer's voice with a synth their mouth shapes</span></h2>
     <div class="ctls">
       <div class="ctl"><label>Engine <b></b></label>
         <select data-param="vocMode"><option value="0">Talk box (mouth formants)</option><option value="1">Classic vocoder (bands)</option></select></div>
@@ -172,21 +172,21 @@ kbd{background:#0a0c14;border:1px solid var(--line);border-radius:4px;padding:0 
 
   <!-- AUTO-TUNE -->
   <div class="card">
-    <h2>Auto-tune <span class="hint">the voice is pitched to the keys you hold</span></h2>
+    <h2>Vocal keys / auto-tune <span class="hint">the singer's real voice, pitched to the keys you hold</span></h2>
     <div class="ctls">
       <div class="ctl"><label>Retune speed <b></b></label><input type="range" data-param="speed" min="0" max="1" step="0.01" value="1"></div>
       <div class="ctl"><label>Keys mode <b></b></label>
-        <select data-param="tuneMode"><option value="0">Nearest held key</option><option value="1">Chord: every held key sings</option></select></div>
+        <select data-param="tuneMode"><option value="0">Nearest held key</option><option value="1" selected>Chord: every held key sings</option></select></div>
       <div class="ctl"><label>Octave <b></b></label>
         <select data-param="octaveFollow"><option value="1">Follow the singer</option><option value="0">Exact key played</option></select></div>
       <div class="ctl"><label>No keys held <b></b></label>
-        <select data-param="noKeys"><option value="1">Snap to scale</option><option value="0">Leave voice natural</option><option value="2">Mute</option></select></div>
+        <select data-param="noKeys"><option value="2" selected>Silent (keys play the voice)</option><option value="1">Snap to scale</option><option value="0">Leave voice natural</option></select></div>
       <div class="ctl"><label>Scale root <b></b></label>
         <select data-param="root"></select></div>
       <div class="ctl"><label>Scale <b></b></label>
         <select data-param="scale"><option value="0">Chromatic</option><option value="1">Major</option><option value="2">Natural minor</option><option value="3">Pentatonic major</option><option value="4">Pentatonic minor</option><option value="5">Blues</option><option value="6">Dorian</option><option value="7">Harmonic minor</option></select></div>
       <div class="ctl"><label>Keep formants <b></b></label>
-        <select data-param="keepFormants"><option value="0">Off (chipmunk / deep)</option><option value="1">On (natural)</option></select></div>
+        <select data-param="keepFormants"><option value="0">Off (chipmunk / deep)</option><option value="1" selected>On (natural)</option></select></div>
       <div class="ctl"><label>Harmony width <b></b></label><input type="range" data-param="width" min="0" max="1" step="0.01" value="0.3"></div>
     </div>
     <div class="status" style="margin-top:10px">Detected pitch: <b id="pitchOut">—</b> &nbsp; Shift: <b id="shiftOut">—</b></div>
@@ -196,12 +196,13 @@ kbd{background:#0a0c14;border:1px solid var(--line);border-radius:4px;padding:0 
   <div class="card">
     <h2>How to play</h2>
     <ul class="tips">
-      <li><b>Load a song</b>, press play, then hold keys. In <b>Talk box</b> mode the vocal only "speaks" while a key is held.</li>
+      <li><b>Load a song</b>, press play, then hold keys. In <b>Vocal keys</b> (default) the singer's own voice is pulled out of the mix and sounds <i>only</i> while you hold keys, pitched to them. Hold a chord and they sing the chord.</li>
+      <li><b>Talk box</b> is different on purpose: like a real talk box it replaces the singer's vocal cords with a synth and only keeps their mouth shape, so you hear a synth that "speaks" the words. <b>Voice + talk box</b> layers both.</li>
+      <li>Hit <b>Solo voice</b> in the mixer to mute the backing and hear exactly what the keyboard is doing to the voice.</li>
       <li>Computer keys: <kbd>A</kbd> <kbd>W</kbd> <kbd>S</kbd> <kbd>E</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>G</kbd> <kbd>Y</kbd> <kbd>H</kbd> <kbd>U</kbd> <kbd>J</kbd> <kbd>K</kbd> … play notes, <kbd>Z</kbd>/<kbd>X</kbd> shift octave, <kbd>Space</kbd> play/pause, <kbd>Shift</kbd> hold notes (latch).</li>
       <li>Plug in a <b>MIDI keyboard</b>: it is picked up automatically in Chrome and Edge.</li>
       <li>Drag on the waveform to <b>loop a chorus</b>; click to seek.</li>
       <li>Vocal isolation works best on normal stereo mixes with the singer in the centre. Turn <b>Strength</b> up to remove more backing, down if the voice sounds thin.</li>
-      <li>Try <b>Auto-tune → Chord</b> with Keep formants on: hold a triad and the singer becomes a choir.</li>
       <li>Hit <b>Record</b> to capture a take as a WAV file.</li>
     </ul>
   </div>
@@ -264,10 +265,10 @@ class TalkBoxProcessor extends AudioWorkletProcessor {
   constructor(){
     super();
     this.sr=sampleRate;
-    this.p={ gInst:0.8, gDry:0, gVoc:1, gTune:0, master:1, iso:1.5, isoLo:100, isoHi:11000, gate:0.25, dedrum:0.7, removal:0.85, mic:0,
+    this.p={ gInst:0.7, gDry:0, gVoc:0, gTune:1, master:1, iso:1.5, isoLo:100, isoHi:11000, gate:0.25, dedrum:0.7, removal:1, mic:0,
       wave:0, octave:0, spread:0.35, glide:0.05, attack:0.01, release:0.15,
       bands:40, envSpeed:0.6, formant:1, sib:0.35, vocMode:0, detail:22, res:1.3, drive:0.25, dyn:0.4, bright:0.5,
-      speed:1, tuneMode:0, octaveFollow:1, noKeys:1, root:0, scale:0, keepFormants:0, width:0.3 };
+      speed:1, tuneMode:1, octaveFollow:1, noKeys:2, root:0, scale:0, keepFormants:1, width:0.3 };
     this.song=null; this.pos=0; this.playing=false; this.loop=true; this.loopA=-1; this.loopB=-1;
     this.voices=[]; this.held=[]; this.lastFreq=0; this.voiceId=0;
     this.recording=false; this.rec=[];
@@ -875,17 +876,19 @@ $$('[data-param]').forEach(el=>{
   setParam(el.dataset.param, el.value, true);
 });
 
+let soloOn=false, soloPrev=0.7;
+$('#soloBtn').onclick=()=>{ soloOn=!soloOn; $('#soloBtn').classList.toggle('active',soloOn); if(soloOn){ soloPrev=params.gInst; setParam('gInst',0); } else setParam('gInst',soloPrev); };
 // ---------- presets ----------
 const PRESETS={
-  'Talk box':      {gInst:.8,gDry:0,gVoc:1,gTune:0,vocMode:0,wave:0,detail:22,res:1.3,drive:.25,dyn:.4,bright:.5,formant:1,sib:.35,envSpeed:.6,octave:0},
-  'Funk tube':     {gInst:.8,gDry:0,gVoc:1,gTune:0,vocMode:0,wave:0,detail:22,res:1.8,drive:.6,dyn:.25,bright:.7,formant:1,sib:.25,envSpeed:.7,octave:-1},
+  'Vocal keys':    {gInst:.7,gDry:0,gVoc:0,gTune:1,speed:1,tuneMode:1,octaveFollow:1,noKeys:2,keepFormants:1,width:.3},
+  'Robot voice':   {gInst:.7,gDry:0,gVoc:0,gTune:1,speed:1,tuneMode:1,octaveFollow:0,noKeys:2,keepFormants:0,width:.4},
+  'Auto-tune (always on)':{gInst:.8,gDry:0,gVoc:0,gTune:1,speed:1,tuneMode:0,octaveFollow:1,noKeys:1,keepFormants:1},
+  'Voice + talk box':{gInst:.7,gDry:0,gVoc:.5,gTune:.9,speed:1,tuneMode:1,noKeys:2,keepFormants:1,vocMode:0,wave:0,detail:22,res:1.3,drive:.25,dyn:.4,bright:.5},
+  'Talk box':      {gInst:.7,gDry:0,gVoc:1,gTune:0,vocMode:0,wave:0,detail:22,res:1.3,drive:.25,dyn:.4,bright:.5,formant:1,sib:.35,envSpeed:.6,octave:0},
+  'Funk tube':     {gInst:.7,gDry:0,gVoc:1,gTune:0,vocMode:0,wave:0,detail:22,res:1.8,drive:.6,dyn:.25,bright:.7,formant:1,sib:.25,envSpeed:.7,octave:-1},
   'Robot choir':   {gInst:.7,gDry:0,gVoc:1,gTune:0,vocMode:0,wave:2,detail:32,res:1.2,drive:.1,dyn:.5,formant:1,sib:.2,envSpeed:.5,spread:.6,octave:0},
-  'Deep bot':      {gInst:.7,gDry:0,gVoc:1.1,gTune:0,vocMode:0,wave:1,detail:24,res:1.5,drive:.3,dyn:.3,bright:.3,formant:1.2,sib:.3,envSpeed:.7,octave:-1},
   'Classic vocoder':{gInst:.7,gDry:0,gVoc:1,gTune:0,vocMode:1,wave:2,bands:24,formant:1,sib:.3,envSpeed:.5,spread:.5},
   'Whisper':       {gInst:.6,gDry:0,gVoc:1.3,gTune:0,vocMode:0,wave:4,detail:32,res:1.4,drive:0,dyn:.6,formant:1,sib:.6,envSpeed:.8},
-  'Auto-tune':     {gInst:.8,gDry:0,gVoc:0,gTune:1,speed:1,tuneMode:0,octaveFollow:1,noKeys:1,keepFormants:0},
-  'Harmonies':     {gInst:.8,gDry:.8,gVoc:0,gTune:1,speed:.7,tuneMode:1,octaveFollow:1,noKeys:0,keepFormants:1},
-  'Tune + talk':   {gInst:.7,gDry:0,gVoc:.8,gTune:.8,speed:1,tuneMode:0,noKeys:1,wave:0,bands:40},
   'Karaoke':       {gInst:1,gDry:0,gVoc:0,gTune:0},
   'Vocals only':   {gInst:0,gDry:1,gVoc:0,gTune:0},
 };

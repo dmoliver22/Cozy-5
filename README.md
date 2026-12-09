@@ -3,6 +3,8 @@
 A browser-based **vocal talk box and auto-tune keyboard**. Load any song, and the app pulls the
 vocal out of the stereo mix in real time so you can play it like an instrument:
 
+- **Vocal keys (default)** – the singer's own isolated voice sounds only while you hold keys, hard-tuned
+  to them; hold a chord and they sing the chord. Backing has the singer removed.
 - **Talk box** – the isolated voice shapes a synth (saw / square / supersaw / pulse / noise) that you
   play from the keyboard. The singer only "speaks" while you hold keys, so you can make them sing
   your chords over their own backing track.
