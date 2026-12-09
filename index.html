@@ -36,6 +36,9 @@ h1 span{background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-b
 .drop{border:2px dashed var(--line);border-radius:var(--radius);padding:18px;text-align:center;color:var(--muted);transition:.2s;cursor:pointer}
 .drop.over{border-color:var(--accent2);background:rgba(79,209,255,.06);color:var(--text)}
 .drop strong{color:var(--text)}
+.drop{position:relative}
+.drop input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:0}
+.filebtn{display:inline-block;margin-top:10px;padding:8px 16px;border-radius:10px;background:linear-gradient(135deg,var(--accent2),#6a7bff);color:#06101a;font-weight:600;pointer-events:none}
 #wave{width:100%;height:96px;display:block;border-radius:10px;background:#0a0c14;cursor:crosshair;margin-top:10px}
 .time{font-variant-numeric:tabular-nums;color:var(--muted);min-width:110px}
 .ctl{display:flex;flex-direction:column;gap:4px;min-width:0}
@@ -96,9 +99,10 @@ kbd{background:#0a0c14;border:1px solid var(--line);border-radius:4px;padding:0 
 <div class="card">
   <h2>Song <span class="hint" id="songInfo">no song loaded</span></h2>
   <div class="drop" id="drop">
-    <strong>Drop an audio file here</strong> or click to browse (mp3, wav, m4a, ogg, flac…)<br>
-    <span style="font-size:12px">Everything runs in your browser. Nothing is uploaded anywhere.</span>
-    <input type="file" id="file" accept="audio/*" style="display:none">
+    <strong>Drop an audio file here</strong> or tap to browse (mp3, wav, m4a, aac, ogg, flac…)<br>
+    <span style="font-size:12px">Everything runs in your browser. Nothing is uploaded anywhere. On a phone, pick the file from your Files / Downloads app.</span><br>
+    <label for="file" class="filebtn">Choose a song…</label>
+    <input type="file" id="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.oga,.opus,.flac,.aif,.aiff,.wma,.mp4" title="Choose a song">
   </div>
   <canvas id="wave" width="1100" height="96"></canvas>
   <div class="row" style="margin-top:10px">
@@ -953,7 +957,7 @@ presetBox.firstChild.classList.add('active');
 
 // ---------- song loading ----------
 const drop=$('#drop'), fileIn=$('#file');
-drop.onclick=()=>fileIn.click();
+drop.addEventListener('click',e=>{ if(e.target!==fileIn){ try{ fileIn.click(); }catch(_){} } });
 drop.ondragover=e=>{e.preventDefault();drop.classList.add('over');};
 drop.ondragleave=()=>drop.classList.remove('over');
 drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over'); if(e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);};
@@ -1019,7 +1023,8 @@ function drawWave(){
 }
 
 // ---------- keyboard ----------
-const kb=$('#kb'); let baseNote=48; const OCTAVES=3; let hold=false; const downNotes=new Map(); // source -> note
+const kb=$('#kb'); let baseNote=48; let OCTAVES=window.innerWidth<640?2:3; let hold=false;
+window.addEventListener('resize',()=>{ const o=window.innerWidth<640?2:3; if(o!==OCTAVES){ OCTAVES=o; allOff(); buildKeyboard(); } }); const downNotes=new Map(); // source -> note
 const keyEls=new Map();
 function buildKeyboard(){
   kb.innerHTML=''; keyEls.clear();
