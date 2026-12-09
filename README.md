@@ -3,6 +3,13 @@
 A browser-based **vocal talk box and auto-tune keyboard**. Load any song, and the app pulls the
 vocal out of the stereo mix in real time so you can play it like an instrument:
 
+- **AI vocal separation (on by default)** – when a song is loaded, a neural network (Deezer's
+  Spleeter 2-stems U-Net, run in your browser with ONNX Runtime Web) splits it into the singer and
+  the band. It takes roughly 10–60 s per song depending on the device; the song plays straight away
+  with the fast panning-based isolation and switches to the neural stems when they are ready (the
+  "AI vocals" pill shows progress). Nothing leaves the browser. Turn it off with the checkbox next to
+  "Choose a song" if you want the instant, rougher isolation. The model and runtime (about 50 MB) are
+  downloaded once and cached by the browser.
 - **Talk box (default)** – a real tube talk box: a thick saw carrier with portamento plays your
   keys, and the singer's mouth shape (their formants, tracked from the isolated vocal) filters it.
   Nothing else: no pitch-shifting, no grain. While you hold keys the singer is *taken over* and
@@ -43,6 +50,12 @@ Start with the **presets**: *Talk box*, *Robot choir*, *Whisper*, *Auto-tune*, *
 All DSP lives in one `AudioWorkletProcessor` (inline in `index.html`) running an STFT pipeline
 (Hann window, 75 % overlap, 1024 / 2048 / 4096-point FFT selectable for latency vs. quality):
 
+0. **Neural separation** – `sep-worker.js` frames the song as Spleeter does (4096-point STFT, hop 1024,
+   periodic Hann), feeds 512-frame magnitude patches to the two U-Nets (`vendor/spleeter2stems_fp16.onnx`,
+   converted from the released checkpoint), builds the ratio masks (exponent 2) and resynthesises the
+   vocal stem by overlap-add; backing = song − vocal. The engine then analyses the stem directly, and
+   the HPSS de-drum and singer-strip stages are bypassed. Without stems (or when turned off) it falls
+   back to the panning-based pipeline below.
 1. **Vocal isolation** – a Wiener-like inter-channel coherence mask (1 for centre-panned content,
    0 for hard-panned or anti-phase, smooth in between, raised to the *Strength* power) pulls the
    centred voice out of the mid signal inside a vocal band (low/high cut). Frames are then held in a

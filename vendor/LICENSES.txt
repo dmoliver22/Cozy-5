@@ -1,0 +1,10 @@
+Third-party components bundled in this folder
+
+ONNX Runtime Web (ort.min.js, ort-wasm-simd-threaded.mjs, ort-wasm-simd-threaded.wasm)
+  Copyright (c) Microsoft Corporation. MIT License. https://github.com/microsoft/onnxruntime
+
+Spleeter 2-stems model weights (spleeter2stems_fp16.onnx.part1 + .part2)
+  Copyright (c) 2019-present, Deezer SA. MIT License. https://github.com/deezer/spleeter
+  Converted from the released TensorFlow checkpoint to ONNX (fp16 weights); the two parts are
+  concatenated in the browser before loading. Hennequin et al., "Spleeter: a fast and efficient
+  music source separation tool with pre-trained models", JOSS 2020.

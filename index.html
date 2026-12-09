@@ -89,6 +89,7 @@ kbd{background:#0a0c14;border:1px solid var(--line);border-radius:4px;padding:0 
   </div>
   <div class="row">
     <span id="ctxState" class="pill warn">audio off</span>
+    <span id="sepState" class="pill" title="Neural vocal separation (Spleeter 2-stems, running in your browser)">AI vocals: starting…</span>
     <span id="midiState" class="pill">MIDI: —</span>
     <button id="recBtn" class="rec" title="Record what you hear to a WAV file">● Record</button>
     <a id="dl" style="display:none" class="pill ok" download="talkbox-take.wav">⬇ Download take</a>
@@ -96,12 +97,14 @@ kbd{background:#0a0c14;border:1px solid var(--line);border-radius:4px;padding:0 
 </header>
 
 <!-- SONG -->
+<style>.aisw{display:inline-flex;align-items:center;gap:6px;margin-left:10px;font-size:13px;cursor:pointer;color:#cfd6e6}.aisw input{accent-color:#6ee7b7}</style>
 <div class="card">
   <h2>Song <span class="hint" id="songInfo">no song loaded</span></h2>
   <div class="drop" id="drop">
     <strong>Drop an audio file here</strong> or tap to browse (mp3, wav, m4a, aac, ogg, flac…)<br>
     <span style="font-size:12px">Everything runs in your browser. Nothing is uploaded anywhere. On a phone, pick the file from your Files / Downloads app.</span><br>
     <label for="file" class="filebtn">Choose a song…</label>
+    <label class="aisw" title="Separate the singer from the band with a neural network (Spleeter), in your browser. Takes 10–60 s per song. Off = fast panning-based isolation."><input type="checkbox" id="aiSep" checked> AI vocal separation</label>
     <input type="file" id="file" title="Choose a song">
   </div>
   <canvas id="wave" width="1100" height="96"></canvas>
@@ -292,7 +295,7 @@ class TalkBoxProcessor extends AudioWorkletProcessor {
     this.fft=new FFT(N);
     this.win=new Float32Array(N); for(let i=0;i<N;i++) this.win[i]=0.5-0.5*Math.cos(TWO_PI*i/N);
     const F=()=>new Float32Array(N), Hh=()=>new Float32Array(this.half+1);
-    this.inL=F(); this.inR=F(); this.inC=F(); this.inM=F(); this.fill=N-this.H;
+    this.inL=F(); this.inR=F(); this.inC=F(); this.inM=F(); this.inVL=F(); this.inVR=F(); this.reVL=F(); this.imVL=F(); this.reVR=F(); this.imVR=F(); this.fill=N-this.H;
     this.accL=F(); this.accR=F(); this.accV=F();
     this.outL=new Float32Array(this.H); this.outR=new Float32Array(this.H);
     this.accTBL=F(); this.accTBR=F(); this.outTBL=new Float32Array(this.H); this.outTBR=new Float32Array(this.H); this.tbvActive=false;
@@ -312,7 +315,7 @@ class TalkBoxProcessor extends AudioWorkletProcessor {
     this.fft2=new FFT(N>>1); this.half2=N>>2; this.re2=new Float32Array(N>>1); this.im2=new Float32Array(N>>1);
     this.preA=Hh(); for(let k=0;k<=this.half;k++) this.preA[k]=Math.sqrt(this.preW[k]);
     this.mask=Hh(); this.maskPrev=Hh(); this.pwSm=Hh();
-    this.RING=17; this.LOOK=8; this.ring=[]; for(let i=0;i<this.RING;i++) this.ring.push({Lre:Hh(),Lim:Hh(),Rre:Hh(),Rim:Hh(),Vre:Hh(),Vim:Hh(),mag:Hh()}); this.ringW=0;
+    this.RING=17; this.LOOK=8; this.ring=[]; for(let i=0;i<this.RING;i++) this.ring.push({Lre:Hh(),Lim:Hh(),Rre:Hh(),Rim:Hh(),Vre:Hh(),Vim:Hh(),mag:Hh(),VLre:Hh(),VLim:Hh(),VRre:Hh(),VRim:Hh(),stems:false}); this.ringW=0;
     this.medT=new Float32Array(this.RING); this.medF=new Float32Array(33); this.hm=Hh(); this.hcol=new Float32Array(this.RING);
     this.phaseA=Hh(); this.omegaA=Hh(); this.peaks=new Int32Array(this.half+1); this.peakOf=new Int32Array(this.half+1); this.peakPh=new Float32Array(this.half+1); this.peakShift=new Int32Array(this.half+1);
     this.octMap=new Map(); this.keyMix=0; this.sieve=Hh(); this.hmPrev=Hh(); this.midiHist=new Float32Array(3).fill(-1); this.midiIdx=0; this.detMidiSm=-1; this.unvoicedRun=99; this.slowPeak=1e-3; this.ampSm=0; this.gateSm=1; this.vizEnv=new Float32Array(64); this.frameCount=0; this.lastVoiced=-1e9; this.voiceHold=0;
@@ -362,7 +365,8 @@ class TalkBoxProcessor extends AudioWorkletProcessor {
 
   onMsg(m){
     switch(m.type){
-      case 'song': this.song={L:m.L,R:m.R,len:m.L.length}; this.pos=0; this.loopA=-1; this.loopB=-1; break;
+      case 'song': this.song={L:m.L,R:m.R,len:m.L.length,VL:null,VR:null}; this.pos=0; this.loopA=-1; this.loopB=-1; break;
+      case 'stems': if(this.song && m.VL && m.VL.length===this.song.len){ this.song.VL=m.VL; this.song.VR=m.VR; } break;
       case 'clear': this.song=null; this.playing=false; break;
       case 'play': this.playing=true; if(this.song && this.pos>=this.song.len) this.pos=0; break;
       case 'pause': this.playing=false; break;
@@ -447,9 +451,9 @@ class TalkBoxProcessor extends AudioWorkletProcessor {
     const N=this.N, H=this.H, song=this.song;
     const n=oL.length;
     for(let i=0;i<n;i++){
-      let l=0,r=0;
+      let l=0,r=0,vl=0,vr=0;
       if(song && this.playing){
-        l=song.L[this.pos]; r=song.R[this.pos]; this.pos++;
+        l=song.L[this.pos]; r=song.R[this.pos]; if(song.VL){ vl=song.VL[this.pos]; vr=song.VR[this.pos]; } this.pos++;
         const end=(this.loop && this.loopB>this.loopA && this.loopA>=0) ? this.loopB : song.len;
         if(this.pos>=end){
           if(this.loop){ this.pos=(this.loopB>this.loopA && this.loopA>=0)?this.loopA:0; }
@@ -457,7 +461,7 @@ class TalkBoxProcessor extends AudioWorkletProcessor {
         }
       }
       const c=this.voices.length?this.synthSample():0;
-      this.inL[this.fill]=l; this.inR[this.fill]=r; this.inC[this.fill]=c; this.inM[this.fill]=mic?mic[i]:0;
+      this.inL[this.fill]=l; this.inR[this.fill]=r; this.inC[this.fill]=c; this.inM[this.fill]=mic?mic[i]:0; this.inVL[this.fill]=vl; this.inVR[this.fill]=vr;
       const oi=this.fill-(N-H);
       let yl=this.outL[oi], yr=this.outR[oi];
       if(this.tbvActive){ // talk-boxed voice: saturate the pitched voice itself, then add it
@@ -471,7 +475,7 @@ class TalkBoxProcessor extends AudioWorkletProcessor {
       this.fill++;
       if(this.fill>=N){
         this.frame();
-        this.inL.copyWithin(0,H); this.inR.copyWithin(0,H); this.inC.copyWithin(0,H); this.inM.copyWithin(0,H);
+        this.inL.copyWithin(0,H); this.inR.copyWithin(0,H); this.inC.copyWithin(0,H); this.inM.copyWithin(0,H); this.inVL.copyWithin(0,H); this.inVR.copyWithin(0,H);
         this.fill=N-H;
       }
     }
@@ -482,9 +486,11 @@ class TalkBoxProcessor extends AudioWorkletProcessor {
   frame(){
     const N=this.N, H=this.H, half=this.half, p=this.p, win=this.win, fft=this.fft;
     const reL=this.reL, imL=this.imL, reR=this.reR, imR=this.imR, reC=this.reC, imC=this.imC, reM=this.reM, imM=this.imM;
-    const hasSong=!!this.song;
+    const hasSong=!!this.song, hasStems=hasSong&&!!this.song.VL;
     if(hasSong){ for(let n=0;n<N;n++){ const w=win[n]; reL[n]=this.inL[n]*w; imL[n]=0; reR[n]=this.inR[n]*w; imR[n]=0; } fft.transform(reL,imL,false); fft.transform(reR,imR,false); }
     else { reL.fill(0); imL.fill(0); reR.fill(0); imR.fill(0); }
+    const reVL=this.reVL, imVL=this.imVL, reVR=this.reVR, imVR=this.imVR;
+    if(hasStems){ for(let n=0;n<N;n++){ const w=win[n]; reVL[n]=this.inVL[n]*w; imVL[n]=0; reVR[n]=this.inVR[n]*w; imVR[n]=0; } fft.transform(reVL,imVL,false); fft.transform(reVR,imVR,false); }
     const useMic=p.mic>0.5;
     if(useMic){ for(let n=0;n<N;n++){ reM[n]=this.inM[n]*win[n]; imM[n]=0; } fft.transform(reM,imM,false); }
     const anyVoice=this.voices.length>0;
@@ -506,20 +512,28 @@ class TalkBoxProcessor extends AudioWorkletProcessor {
       m=0.5*m+0.5*maskPrev[k]; maskPrev[k]=m;
       mask[k]=m;
     }
-    let mPrev=mask[0];
+    let mPrev=mask[0]; slot.stems=hasStems;
     for(let k=0;k<=half;k++){
-      const mr=(reL[k]+reR[k])*0.5, mi=(imL[k]+imR[k])*0.5;
-      const mNext=k<half?mask[k+1]:mask[k];
-      const ratio=(mPrev+2*mask[k]+mNext)*0.25*isoW[k]; mPrev=mask[k];
       slot.Lre[k]=reL[k]; slot.Lim[k]=imL[k]; slot.Rre[k]=reR[k]; slot.Rim[k]=imR[k];
-      const vr=mr*ratio, vi=mi*ratio; slot.Vre[k]=vr; slot.Vim[k]=vi; slot.mag[k]=Math.sqrt(vr*vr+vi*vi);
+      let vr, vi;
+      if(hasStems){ // the neural network's vocal stem is the voice, no guessing from panning needed
+        slot.VLre[k]=reVL[k]; slot.VLim[k]=imVL[k]; slot.VRre[k]=reVR[k]; slot.VRim[k]=imVR[k];
+        vr=(reVL[k]+reVR[k])*0.5; vi=(imVL[k]+imVR[k])*0.5;
+      } else {
+        const mr=(reL[k]+reR[k])*0.5, mi=(imL[k]+imR[k])*0.5;
+        const mNext=k<half?mask[k+1]:mask[k];
+        const ratio=(mPrev+2*mask[k]+mNext)*0.25*isoW[k]; mPrev=mask[k];
+        vr=mr*ratio; vi=mi*ratio;
+      }
+      slot.Vre[k]=vr; slot.Vim[k]=vi; slot.mag[k]=Math.sqrt(vr*vr+vi*vi);
     }
     // 2) work on the frame LOOK hops ago so the harmonic/percussive split can look both ways in time.
     //    Voice is horizontal in the spectrogram, centred kick/snare/hats are vertical: a time-median keeps
     //    the voice, a frequency-median keeps the hits, and a Wiener mask between them cleans the vocal.
     const cur=this.ring[(this.ringW-this.LOOK+this.RING)%this.RING];
     this.ringW=(this.ringW+1)%this.RING;
-    const dd=p.dedrum, rem=p.removal, hm=this.hm, medT=this.medT, medF=this.medF, RING=this.RING;
+    const stems=cur.stems;
+    const dd=stems?0:p.dedrum, rem=stems?0:p.removal, hm=this.hm, medT=this.medT, medF=this.medF, RING=this.RING;
     if(dd>0||rem>0){
       for(let k=0;k<=half;k++){
         for(let i=0;i<RING;i++) medT[i]=this.ring[i].mag[k];
@@ -542,9 +556,13 @@ class TalkBoxProcessor extends AudioWorkletProcessor {
       // backing = song minus the cleaned vocal, minus (removal) of the remaining centred harmonic content
       // in the vocal band that the mask did not catch (reverb, doubles), so the singer really leaves the track
       const mr=(Lr+Rr)*0.5, mi=(Li+Ri)*0.5;
-      const rr=Math.min(1,rem)*isoW[k]*hm[k];
-      const xr=(vr+rr*(mr-cur.Vre[k]))*vp, xi=(vi+rr*(mi-cur.Vim[k]))*vp;
-      let lr_=Lr-xr, li_=Li-xi, rr_=Rr-xr, ri_=Ri-xi;
+      let lr_, li_, rr_, ri_;
+      if(stems){ lr_=Lr-cur.VLre[k]*vp; li_=Li-cur.VLim[k]*vp; rr_=Rr-cur.VRre[k]*vp; ri_=Ri-cur.VRim[k]*vp; }
+      else {
+        const rr=Math.min(1,rem)*isoW[k]*hm[k];
+        const xr=(vr+rr*(mr-cur.Vre[k]))*vp, xi=(vi+rr*(mi-cur.Vim[k]))*vp;
+        lr_=Lr-xr; li_=Li-xi; rr_=Rr-xr; ri_=Ri-xi;
+      }
       if(rem>1){ // duck the stereo (side) part of the vocal band while the voice is sounding: reverb and doubles
         const sd=1-(rem-1)*isoW[k]*hm[k]*this.voiceHold; const sr2=(lr_-rr_)*0.5, si2=(li_-ri_)*0.5, m2r=(lr_+rr_)*0.5, m2i=(li_+ri_)*0.5;
         lr_=m2r+sr2*sd; li_=m2i+si2*sd; rr_=m2r-sr2*sd; ri_=m2i-si2*sd; }
@@ -935,6 +953,64 @@ registerProcessor('talkbox', TalkBoxProcessor);
 (() => {
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 let ctx=null, node=null, micStream=null, micNode=null, songBuffer=null, duration=0, peaks=null;
+
+// ---------- AI vocal separation (Spleeter 2-stems via ONNX Runtime Web, in a worker) ----------
+let sepWorker=null, sepReady=false, sepJob=0, sepFailed='', sepBase='';
+function sepPill(text, cls){ const el=$('#sepState'); if(!el) return; el.textContent='AI vocals: '+text; el.className='pill'+(cls?' '+cls:''); }
+function startSepWorker(){
+  if(sepWorker||sepFailed) return;
+  try{
+    if(location.protocol==='file:') throw new Error('needs http');
+    sepWorker=new Worker('sep-worker.js');
+    sepBase=new URL('./',location.href).href;
+    sepWorker.onmessage=sepOnMessage=e=>{ const m=e.data;
+      if(m.type==='ready'){ sepReady=true; if(!sepJobActive) sepPill('ready','ok'); }
+      else if(m.type==='status'){ sepPill(m.text); }
+      else if(m.type==='progress'){ if(m.id===sepJob) sepPill('separating '+Math.round(100*m.done/m.total)+'%'); }
+      else if(m.type==='stems'){ if(m.id===sepJob) onStems(m); }
+      else if(m.type==='error'){ console.warn('separation:', m.message); sepFailed=m.message; sepJobActive=false; sepPill('unavailable · using panning isolation','warn'); }
+    };
+    sepWorker.onerror=e=>{ console.warn('separation worker failed', e.message||e);
+      if(!sepBlobTried){ sepBlobTried=true; sepWorker=null; // the host may serve .js with a type the browser refuses: load it through a blob: URL instead
+        fetch('sep-worker.js').then(r=>r.text()).then(src=>{ const w=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'}))); sepWorker=w; w.onmessage=sepOnMessage; w.onerror=ev=>{ sepFailed=String(ev.message||'worker error'); sepWorker=null; sepPill('unavailable · using panning isolation','warn'); }; w.postMessage({type:'init', base:sepBase}); }).catch(err=>{ sepFailed=String(err); sepPill('unavailable · using panning isolation','warn'); });
+        return; }
+      sepFailed=String(e.message||'worker error'); sepWorker=null; sepPill('unavailable · using panning isolation','warn'); };
+    sepPill('downloading model…');
+    sepWorker.postMessage({type:'init', base:sepBase});
+  }catch(err){ sepFailed=String(err.message||err); sepPill('unavailable · using panning isolation','warn'); }
+}
+let sepJobActive=false, sepSongLen=0, sepBlobTried=false, sepOnMessage=null;
+async function separateSong(ab, decoded){
+  if(!$('#aiSep').checked){ sepPill(sepReady?'ready (off for this song)':'off'); return; }
+  if(!sepWorker||sepFailed){ startSepWorker(); if(!sepWorker) return; }
+  const id=++sepJob; sepJobActive=true; sepSongLen=decoded.length;
+  try{
+    // the network wants 44.1 kHz; let the browser resample on decode when the engine runs at another rate
+    let L, R;
+    if(decoded.sampleRate===44100){ L=new Float32Array(decoded.getChannelData(0)); R=new Float32Array(decoded.numberOfChannels>1?decoded.getChannelData(1):decoded.getChannelData(0)); }
+    else { const oc=new OfflineAudioContext(2,1,44100); const b=await new Promise((res,rej)=>{ const pr=oc.decodeAudioData(ab.slice(0),res,rej); if(pr&&pr.then) pr.then(res,rej); });
+      L=new Float32Array(b.getChannelData(0)); R=new Float32Array(b.numberOfChannels>1?b.getChannelData(1):b.getChannelData(0)); }
+    sepPill('separating 0%');
+    sepWorker.postMessage({type:'separate', L, R, id},[L.buffer,R.buffer]);
+  }catch(err){ console.warn(err); sepJobActive=false; sepPill('could not run on this song','warn'); }
+}
+async function onStems(m){
+  try{
+    let VL=m.VL, VR=m.VR;
+    if(ctx.sampleRate!==44100){ // resample the stem to the engine's rate with the browser's own resampler
+      const outLen=Math.round(VL.length*ctx.sampleRate/44100); const oc=new OfflineAudioContext(2,outLen,ctx.sampleRate);
+      const b=oc.createBuffer(2,VL.length,44100); b.copyToChannel(VL,0); b.copyToChannel(VR,1);
+      const srcN=oc.createBufferSource(); srcN.buffer=b; srcN.connect(oc.destination); srcN.start(0);
+      const r=await oc.startRendering(); VL=r.getChannelData(0); VR=r.getChannelData(1);
+    }
+    const len=sepSongLen; const fit=(a)=>{ if(a.length===len) return new Float32Array(a); const o=new Float32Array(len); o.set(a.subarray(0,Math.min(len,a.length))); return o; };
+    const vl=fit(VL), vr=fit(VR);
+    if(node) node.port.postMessage({type:'stems',VL:vl,VR:vr},[vl.buffer,vr.buffer]);
+    sepJobActive=false; sepPill('done in '+(m.ms/1000).toFixed(0)+' s · singer isolated','ok');
+  }catch(err){ console.warn(err); sepJobActive=false; sepPill('could not apply','warn'); }
+}
+startSepWorker();
+window._tb={ get ctx(){return ctx;}, get node(){return node;}, get duration(){return duration;} };  // for automated tests
 let state={pos:0, playing:false, hz:0, env:null, levels:{}, held:[], shift:null};
 const params={};
 let latestStatus=null;
@@ -1052,14 +1128,15 @@ async function loadFile(file){
     if(!node) throw new Error('audio engine not running');
     const ab=await (file.arrayBuffer ? file.arrayBuffer() : new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=()=>rej(r.error); r.readAsArrayBuffer(file); }));
     $('#songInfo').textContent='decoding '+file.name+' ('+(ab.byteLength/1e6).toFixed(1)+' MB)…';
-    songBuffer=await new Promise((res,rej)=>{ const pr=ctx.decodeAudioData(ab,res,rej); if(pr&&pr.then) pr.then(res,rej); });
+    songBuffer=await new Promise((res,rej)=>{ const pr=ctx.decodeAudioData(ab.slice(0),res,rej); if(pr&&pr.then) pr.then(res,rej); });
     const L=songBuffer.getChannelData(0), R=songBuffer.numberOfChannels>1?songBuffer.getChannelData(1):L;
     const Lc=new Float32Array(L), Rc=new Float32Array(R);
     duration=songBuffer.duration;
     computePeaks(Lc,Rc);
     loopA=loopB=-1;
     node.port.postMessage({type:'song',L:Lc,R:Rc},[Lc.buffer,Rc.buffer]);
-    $('#songInfo').textContent=`${file.name} · ${fmtTime(duration)} · ${songBuffer.numberOfChannels===1?'mono (isolation needs stereo)':'stereo'}`;
+    $('#songInfo').textContent=`${file.name} · ${fmtTime(duration)} · ${songBuffer.numberOfChannels===1?'mono':'stereo'}`;
+    separateSong(ab, songBuffer);
     $('#playBtn').disabled=false; $('#stopBtn').disabled=false;
     setPlaying(true);
   }catch(err){ console.error(err); $('#songInfo').textContent='could not decode '+file.name+' — this browser can\'t read that format. Try an mp3, m4a or wav.'; }
