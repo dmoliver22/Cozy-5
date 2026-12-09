@@ -102,7 +102,7 @@ kbd{background:#0a0c14;border:1px solid var(--line);border-radius:4px;padding:0 
     <strong>Drop an audio file here</strong> or tap to browse (mp3, wav, m4a, aac, ogg, flac…)<br>
     <span style="font-size:12px">Everything runs in your browser. Nothing is uploaded anywhere. On a phone, pick the file from your Files / Downloads app.</span><br>
     <label for="file" class="filebtn">Choose a song…</label>
-    <input type="file" id="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.oga,.opus,.flac,.aif,.aiff,.wma,.mp4" title="Choose a song">
+    <input type="file" id="file" title="Choose a song">
   </div>
   <canvas id="wave" width="1100" height="96"></canvas>
   <div class="row" style="margin-top:10px">
@@ -978,7 +978,7 @@ async function loadFile(file){
     $('#songInfo').textContent=`${file.name} · ${fmtTime(duration)} · ${songBuffer.numberOfChannels===1?'mono (isolation needs stereo)':'stereo'}`;
     $('#playBtn').disabled=false; $('#stopBtn').disabled=false;
     setPlaying(true);
-  }catch(err){ console.error(err); $('#songInfo').textContent='could not decode that file ('+(err.message||err)+')'; }
+  }catch(err){ console.error(err); $('#songInfo').textContent='could not decode '+file.name+' — this browser can\'t read that format. Try an mp3, m4a or wav.'; }
 }
 function computePeaks(L,R){
   const W=$('#wave').width, n=L.length, per=Math.max(1,Math.floor(n/W)); peaks=new Float32Array(W);
