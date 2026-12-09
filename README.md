@@ -44,9 +44,14 @@ All DSP lives in one `AudioWorkletProcessor` (inline in `index.html`) running an
    backing bleed from "talking".
 2. **Pitch detection** – YIN on the reconstructed vocal (downsampled ×2), used for the auto-tune
    targets and the green marker on the keyboard.
-3. **Talk box** – a channel vocoder: log-spaced band energies of the voice (with attack/release
-   envelope followers and optional formant shift) are imposed on a whitened polyphonic polyBLEP
-   synth carrier. High-band sibilance from the voice is passed through for intelligibility.
+3. **Talk box** – a source-filter model, like a real tube in a mouth. Each frame a linear-prediction
+   (LPC) vocal-tract envelope is extracted from the pre-emphasised voice spectrum over the 0–12 kHz
+   band (via Wiener–Khinchin, so it is sample-aligned with the carrier), normalised, sharpened by a
+   *Resonance* exponent and smoothed with attack/release followers. That mouth shape filters a
+   driven polyBLEP synth carrier at a steady level (*Dynamics* sets how much the singer's loudness
+   is allowed through). Unvoiced frames switch the excitation to shaped noise and high-band
+   sibilance is passed through, so consonants stay intelligible. A *Brightness* tilt compensates
+   the carrier's roll-off. A classic band vocoder is kept as an alternative engine.
 4. **Auto-tune** – a phase-vocoder pitch shifter (true-frequency analysis, bin remapping,
    phase accumulation per voice) with up to six simultaneous voices, octave-following target
    selection, scale snapping, retune-speed smoothing and optional formant preservation.
