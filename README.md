@@ -3,10 +3,10 @@
 A browser-based **vocal talk box and auto-tune keyboard**. Load any song, and the app pulls the
 vocal out of the stereo mix in real time so you can play it like an instrument:
 
-- **Talk-boxed voice (default)** – the singer's own isolated voice sounds only while you hold keys,
-  hard-tuned to them, with its mouth resonances pushed, driven through a saturator and blended with a
-  synth playing the same keys through the same mouth shape. Hold a chord and they sing the chord.
-  The backing has the singer removed.
+- **Talk-boxed voice (default)** – you hear the singer as normal; the moment you hold keys that voice
+  is *taken over*: hard-tuned to the keys, its mouth resonances pushed, driven through a saturator and
+  blended with a synth playing the same keys through the same mouth shape. Let go and the singer comes
+  back. Hold a chord and they sing the chord. The backing has the singer removed.
 - **Vocal keys** – the same without the talk box colour: the clean pitched voice.
 - **Talk box** – the isolated voice shapes a synth (saw / square / supersaw / pulse / noise) that you
   play from the keyboard. The singer only "speaks" while you hold keys, so you can make them sing
@@ -52,8 +52,10 @@ All DSP lives in one `AudioWorkletProcessor` (inline in `index.html`) running an
    share of the remaining centred harmonic content in the vocal band, so the singer really leaves
    the track instead of being heard under the effect. A hysteresis gate keyed to the *pitched*
    energy, plus a 250 ms voice-hold driven by the pitch detector, stops drum bleed from "talking".
-2. **Pitch detection** – YIN on the reconstructed vocal (downsampled ×2), used for the auto-tune
-   targets and the green marker on the keyboard.
+2. **Pitch tracking** – a harmonic-sum tracker on the very frame being processed (coarse 1/36-octave
+   search with a half-harmonic penalty, then refinement from the instantaneous frequencies of the
+   harmonic peaks), so the retune has no look-back lag. Voicing comes from the harmonic-energy ratio
+   with hysteresis, plus an octave-jump guard.
 3. **Talk box** – a source-filter model, like a real tube in a mouth. Each frame a linear-prediction
    (LPC) vocal-tract envelope is extracted from the pre-emphasised voice spectrum over the 0–12 kHz
    band (via Wiener–Khinchin, so it is sample-aligned with the carrier), normalised, sharpened by a
@@ -62,9 +64,12 @@ All DSP lives in one `AudioWorkletProcessor` (inline in `index.html`) running an
    is allowed through). Unvoiced frames switch the excitation to shaped noise and high-band
    sibilance is passed through, so consonants stay intelligible. A *Brightness* tilt compensates
    the carrier's roll-off. A classic band vocoder is kept as an alternative engine.
-4. **Auto-tune** – a phase-vocoder pitch shifter (true-frequency analysis, bin remapping,
-   phase accumulation per voice) with up to six simultaneous voices, octave-following target
-   selection, scale snapping, retune-speed smoothing and optional formant preservation.
+4. **Vocal keys / auto-tune** – a phase-locked (peak-region) phase-vocoder pitch shifter with up to
+   six simultaneous voices, octave-following target selection, scale snapping, retune-speed smoothing
+   and optional formant preservation. A harmonic sieve (*Clean-up*) passes only the singer's own
+   harmonics into the shifter, and the shifted voice is gated by voice presence, so leaked drums,
+   other instruments and hiss are not pitch-shifted along with the voice. *Keys take over singer*
+   cross-fades the dry singer out while the keyed voice is sounding.
 5. Everything is mixed in the frequency domain and resynthesised with two inverse FFTs.
 
 Vocal isolation relies on the singer being panned centre, which is true for most mixes. Mono files

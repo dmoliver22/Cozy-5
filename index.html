@@ -122,7 +122,7 @@ kbd{background:#0a0c14;border:1px solid var(--line);border-radius:4px;padding:0 
     <h2>Mixer <button id="soloBtn" title="Mute the backing so you hear only what the keyboard is doing to the voice" style="padding:4px 10px;font-size:12px">Solo voice</button></h2>
     <div class="mixer">
       <div class="strip"><div class="name">Backing</div><input type="range" data-param="gInst" min="0" max="1.5" step="0.01" value="0.7"><div class="val"></div><div class="meter"><i id="mInst"></i></div></div>
-      <div class="strip"><div class="name">Dry voice</div><input type="range" data-param="gDry" min="0" max="1.5" step="0.01" value="0"><div class="val"></div><div class="meter"><i id="mDry"></i></div></div>
+      <div class="strip"><div class="name">Singer</div><input type="range" data-param="gDry" min="0" max="1.5" step="0.01" value="1"><div class="val"></div><div class="meter"><i id="mDry"></i></div></div>
       <div class="strip"><div class="name">Talk box</div><input type="range" data-param="gVoc" min="0" max="2" step="0.01" value="1"><div class="val"></div><div class="meter"><i id="mVoc"></i></div></div>
       <div class="strip"><div class="name">Vocal keys</div><input type="range" data-param="gTune" min="0" max="1.5" step="0.01" value="0"><div class="val"></div><div class="meter"><i id="mTune"></i></div></div>
     </div>
@@ -135,8 +135,9 @@ kbd{background:#0a0c14;border:1px solid var(--line);border-radius:4px;padding:0 
     <h2 style="margin-top:14px">Vocal isolation <span class="hint">pulls the centre-panned voice out of the stereo mix</span></h2>
     <div class="ctls">
       <div class="ctl"><label>Strength <b></b></label><input type="range" data-param="iso" min="0.3" max="5" step="0.01" value="1.5"></div>
-      <div class="ctl"><label>De-drum <b></b></label><input type="range" data-param="dedrum" min="0" max="1" step="0.01" value="0.7"></div>
-      <div class="ctl" title="How hard the singer is removed from the backing track. 1 = everything centred in the vocal band goes (classic karaoke cancel)."><label>Remove from backing <b></b></label><input type="range" data-param="removal" min="0" max="1" step="0.01" value="1"></div>
+      <div class="ctl"><label>De-drum <b></b></label><input type="range" data-param="dedrum" min="0" max="1" step="0.01" value="1"></div>
+      <div class="ctl" title="How hard the singer is removed from the backing track. 1 = all centred harmonic content in the vocal band; above 1 also ducks the stereo reverb/doubles while the voice sings."><label>Remove from backing <b></b></label><input type="range" data-param="removal" min="0" max="1.5" step="0.01" value="1.2"></div>
+      <div class="ctl" title="While keys are held, the singer you hear is replaced by the keyed voice instead of being layered under it"><label>Keys take over singer <b></b></label><select data-param="takeover"><option value="1" selected>On (replace)</option><option value="0">Off (layer)</option></select></div>
       <div class="ctl"><label>Low cut (Hz) <b></b></label><input type="range" data-param="isoLo" min="40" max="400" step="1" value="100"></div>
       <div class="ctl"><label>High cut (Hz) <b></b></label><input type="range" data-param="isoHi" min="2000" max="16000" step="50" value="11000"></div>
       <div class="ctl"><label>Voice gate <b></b></label><input type="range" data-param="gate" min="0" max="1" step="0.01" value="0.25"></div>
@@ -151,18 +152,18 @@ kbd{background:#0a0c14;border:1px solid var(--line);border-radius:4px;padding:0 
     <div class="ctls">
       <div class="ctl"><label>Engine <b></b></label>
         <select data-param="vocMode"><option value="2" selected>Talk-boxed voice (real voice)</option><option value="0">Synth talk box (mouth formants)</option><option value="1">Classic vocoder (bands)</option></select></div>
-      <div class="ctl" title="0 = only the singer's pitched voice, 1 = only the synth their mouth is shaping"><label>Voice ↔ synth <b></b></label><input type="range" data-param="blend" min="0" max="1" step="0.01" value="0.35"></div>
+      <div class="ctl" title="0 = only the singer's pitched voice, 1 = only the synth their mouth is shaping"><label>Voice ↔ synth <b></b></label><input type="range" data-param="blend" min="0" max="1" step="0.01" value="0.45"></div>
       <div class="ctl"><label>Carrier <b></b></label>
         <select data-param="wave"><option value="0">Saw</option><option value="1">Square</option><option value="2">Supersaw</option><option value="3">Pulse</option><option value="4">Noise (whisper)</option></select></div>
       <div class="ctl"><label>Octave <b></b></label><input type="range" data-param="octave" min="-2" max="2" step="1" value="0"></div>
-      <div class="ctl"><label>Drive <b></b></label><input type="range" data-param="drive" min="0" max="1" step="0.01" value="0.35"></div>
+      <div class="ctl"><label>Drive <b></b></label><input type="range" data-param="drive" min="0" max="1" step="0.01" value="0.15"></div>
       <div class="ctl"><label>Mouth detail <b></b></label><input type="range" data-param="detail" min="8" max="48" step="1" value="22"></div>
       <div class="ctl"><label>Resonance <b></b></label><input type="range" data-param="res" min="0.4" max="2.5" step="0.01" value="1.5"></div>
       <div class="ctl"><label>Brightness <b></b></label><input type="range" data-param="bright" min="0" max="1" step="0.01" value="0.5"></div>
       <div class="ctl"><label>Formant shift <b></b></label><input type="range" data-param="formant" min="0.5" max="2" step="0.01" value="1"></div>
       <div class="ctl"><label>Dynamics <b></b></label><input type="range" data-param="dyn" min="0" max="1" step="0.01" value="0.4"></div>
       <div class="ctl"><label>Envelope speed <b></b></label><input type="range" data-param="envSpeed" min="0" max="1" step="0.01" value="0.6"></div>
-      <div class="ctl"><label>Breath / sibilance <b></b></label><input type="range" data-param="sib" min="0" max="1" step="0.01" value="0.35"></div>
+      <div class="ctl"><label>Breath / sibilance <b></b></label><input type="range" data-param="sib" min="0" max="1" step="0.01" value="0.25"></div>
       <div class="ctl"><label>Bands (classic) <b></b></label><input type="range" data-param="bands" min="6" max="80" step="1" value="40"></div>
       <div class="ctl"><label>Detune spread <b></b></label><input type="range" data-param="spread" min="0" max="1" step="0.01" value="0.35"></div>
       <div class="ctl"><label>Glide (s) <b></b></label><input type="range" data-param="glide" min="0" max="1" step="0.01" value="0.05"></div>
@@ -189,6 +190,7 @@ kbd{background:#0a0c14;border:1px solid var(--line);border-radius:4px;padding:0 
       <div class="ctl"><label>Keep formants <b></b></label>
         <select data-param="keepFormants"><option value="0">Off (chipmunk / deep)</option><option value="1" selected>On (natural)</option></select></div>
       <div class="ctl"><label>Harmony width <b></b></label><input type="range" data-param="width" min="0" max="1" step="0.01" value="0.3"></div>
+      <div class="ctl" title="Keeps only the singer's own harmonics when pitching, so leaked drums, instruments and hiss don't get shifted with the voice"><label>Clean-up <b></b></label><input type="range" data-param="clean" min="0" max="1" step="0.01" value="0.7"></div>
     </div>
     <div class="status" style="margin-top:10px">Detected pitch: <b id="pitchOut">—</b> &nbsp; Shift: <b id="shiftOut">—</b></div>
   </div>
@@ -197,7 +199,7 @@ kbd{background:#0a0c14;border:1px solid var(--line);border-radius:4px;padding:0 
   <div class="card">
     <h2>How to play</h2>
     <ul class="tips">
-      <li><b>Load a song</b>, press play, then hold keys. In <b>Talk-boxed voice</b> (default) the singer's own voice is pulled out of the mix and sounds <i>only</i> while you hold keys, pitched hard to them, driven and resonant like a tube in the mouth. Hold a chord and they sing the chord.</li>
+      <li><b>Load a song</b>, press play, then hold keys. You hear the singer as normal; the moment you hold a key <b>that voice is taken over</b>: pitched hard to your keys, driven and resonant like a tube in the mouth. Let go and the singer comes back. Hold a chord and they sing the chord.</li>
       <li><b>Voice ↔ synth</b> blends in a synth playing the same keys through the same mouth shape. <b>Drive</b> and <b>Resonance</b> act on the voice itself. <b>Vocal keys</b> is the clean version; <b>Synth talk box</b> is the classic synth-only talk box.</li>
       <li>Hit <b>Solo voice</b> in the mixer to mute the backing and hear exactly what the keyboard is doing to the voice.</li>
       <li>Computer keys: <kbd>A</kbd> <kbd>W</kbd> <kbd>S</kbd> <kbd>E</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>G</kbd> <kbd>Y</kbd> <kbd>H</kbd> <kbd>U</kbd> <kbd>J</kbd> <kbd>K</kbd> … play notes, <kbd>Z</kbd>/<kbd>X</kbd> shift octave, <kbd>Space</kbd> play/pause, <kbd>Shift</kbd> hold notes (latch).</li>
@@ -266,10 +268,10 @@ class TalkBoxProcessor extends AudioWorkletProcessor {
   constructor(){
     super();
     this.sr=sampleRate;
-    this.p={ gInst:0.7, gDry:0, gVoc:1, gTune:0, master:1, iso:1.5, isoLo:100, isoHi:11000, gate:0.25, dedrum:0.7, removal:1, mic:0,
+    this.p={ gInst:0.7, gDry:1, gVoc:1, gTune:0, master:1, iso:1.5, isoLo:100, isoHi:11000, gate:0.25, dedrum:1, removal:1.2, takeover:1, mic:0,
       wave:0, octave:0, spread:0.35, glide:0.05, attack:0.01, release:0.15,
-      bands:40, envSpeed:0.6, formant:1, sib:0.35, vocMode:2, blend:0.35, detail:22, res:1.5, drive:0.35, dyn:0.4, bright:0.5,
-      speed:1, tuneMode:1, octaveFollow:1, noKeys:2, root:0, scale:0, keepFormants:1, width:0.3 };
+      bands:40, envSpeed:0.6, formant:1, sib:0.25, vocMode:2, blend:0.45, detail:22, res:1.5, drive:0.15, dyn:0.4, bright:0.5,
+      speed:1, tuneMode:1, octaveFollow:1, noKeys:2, root:0, scale:0, keepFormants:1, width:0.3, clean:0.7 };
     this.song=null; this.pos=0; this.playing=false; this.loop=true; this.loopA=-1; this.loopB=-1;
     this.voices=[]; this.held=[]; this.lastFreq=0; this.voiceId=0;
     this.recording=false; this.rec=[];
@@ -307,9 +309,9 @@ class TalkBoxProcessor extends AudioWorkletProcessor {
     this.preA=Hh(); for(let k=0;k<=this.half;k++) this.preA[k]=Math.sqrt(this.preW[k]);
     this.mask=Hh(); this.maskPrev=Hh(); this.pwSm=Hh();
     this.RING=17; this.LOOK=8; this.ring=[]; for(let i=0;i<this.RING;i++) this.ring.push({Lre:Hh(),Lim:Hh(),Rre:Hh(),Rim:Hh(),Vre:Hh(),Vim:Hh(),mag:Hh()}); this.ringW=0;
-    this.medT=new Float32Array(this.RING); this.medF=new Float32Array(17); this.hm=Hh(); this.hcol=new Float32Array(this.RING);
+    this.medT=new Float32Array(this.RING); this.medF=new Float32Array(33); this.hm=Hh(); this.hcol=new Float32Array(this.RING);
     this.phaseA=Hh(); this.omegaA=Hh(); this.peaks=new Int32Array(this.half+1); this.peakOf=new Int32Array(this.half+1); this.peakPh=new Float32Array(this.half+1); this.peakShift=new Int32Array(this.half+1);
-    this.octMap=new Map(); this.slowPeak=1e-3; this.ampSm=0; this.gateSm=1; this.vizEnv=new Float32Array(64); this.frameCount=0; this.lastVoiced=-1e9; this.voiceHold=0;
+    this.octMap=new Map(); this.keyMix=0; this.sieve=Hh(); this.hmPrev=Hh(); this.midiHist=new Float32Array(3).fill(-1); this.midiIdx=0; this.detMidiSm=-1; this.unvoicedRun=99; this.slowPeak=1e-3; this.ampSm=0; this.gateSm=1; this.vizEnv=new Float32Array(64); this.frameCount=0; this.lastVoiced=-1e9; this.voiceHold=0;
     this.kLo=Math.max(1,Math.round(80*N/this.sr)); this.kHi=Math.min(this.half2,Math.round(5000*N/this.sr));
     for(const s of this.tuneSlots) s.sumPhase=Hh();
     this.frameRate=this.sr/this.H;
@@ -445,7 +447,7 @@ class TalkBoxProcessor extends AudioWorkletProcessor {
       let yl=this.outL[oi], yr=this.outR[oi];
       if(this.tbvActive){ // talk-boxed voice: saturate the pitched voice itself, then add it
         const d=this.p.drive, g=this.p.gVoc*this.p.master; let a=this.outTBL[oi], b=this.outTBR[oi];
-        if(d>0){ const k=1+d*7, mk=(1+d*2)/k; a=Math.tanh(a*k)*mk; b=Math.tanh(b*k)*mk; }
+        if(d>0){ const k=1+d*5, mk=(1+d*1.5)/k; a=Math.tanh(a*k)*mk; b=Math.tanh(b*k)*mk; }
         yl+=a*g; yr+=b*g;
       }
       if(yl>0.8||yl<-0.8){ const a=Math.abs(yl); yl=Math.sign(yl)*(0.8+0.2*Math.tanh((a-0.8)*5)); }
@@ -507,9 +509,9 @@ class TalkBoxProcessor extends AudioWorkletProcessor {
       for(let k=0;k<=half;k++){
         for(let i=0;i<RING;i++) medT[i]=this.ring[i].mag[k];
         medT.sort(); const H=medT[RING>>1];
-        let n=0; const cm=cur.mag; for(let j=k-8;j<=k+8;j++){ medF[n++]=(j<0||j>half)?0:cm[j]; }
-        medF.sort(); const P=medF[8];
-        const h2=H*H, p2=P*P; hm[k]=h2/(h2+p2+1e-9);
+        let n=0; const cm=cur.mag; for(let j=k-16;j<=k+16;j++){ medF[n++]=(j<0||j>half)?0:cm[j]; }
+        medF.sort(); const P=medF[16];
+        const h4=H*H*H*H, p4=P*P*P*P; const v=h4/(h4+p4+1e-18); hm[k]=0.6*v+0.4*this.hmPrev[k]; this.hmPrev[k]=hm[k];
       }
     } else hm.fill(1);
     let harmEnergy=0;
@@ -521,9 +523,13 @@ class TalkBoxProcessor extends AudioWorkletProcessor {
       // backing = song minus the cleaned vocal, minus (removal) of the remaining centred harmonic content
       // in the vocal band that the mask did not catch (reverb, doubles), so the singer really leaves the track
       const mr=(Lr+Rr)*0.5, mi=(Li+Ri)*0.5;
-      const rr=rem*isoW[k]*hm[k];
+      const rr=Math.min(1,rem)*isoW[k]*hm[k];
       const xr=vr+rr*(mr-cur.Vre[k]), xi=vi+rr*(mi-cur.Vim[k]);
-      this.instLre[k]=Lr-xr; this.instLim[k]=Li-xi; this.instRre[k]=Rr-xr; this.instRim[k]=Ri-xi;
+      let lr_=Lr-xr, li_=Li-xi, rr_=Rr-xr, ri_=Ri-xi;
+      if(rem>1){ // duck the stereo (side) part of the vocal band while the voice is sounding: reverb and doubles
+        const sd=1-(rem-1)*isoW[k]*hm[k]*this.voiceHold; const sr2=(lr_-rr_)*0.5, si2=(li_-ri_)*0.5, m2r=(lr_+rr_)*0.5, m2i=(li_+ri_)*0.5;
+        lr_=m2r+sr2*sd; li_=m2i+si2*sd; rr_=m2r-sr2*sd; ri_=m2i-si2*sd; }
+      this.instLre[k]=lr_; this.instLim[k]=li_; this.instRre[k]=rr_; this.instRim[k]=ri_;
       instEnergy+=this.instLre[k]*this.instLre[k]+this.instLim[k]*this.instLim[k];
       if(useMic){ vocRe[k]=reM[k]; vocIm[k]=imM[k]; } else { vocRe[k]=vr; vocIm[k]=vi; }
       const m=Math.sqrt(vocRe[k]*vocRe[k]+vocIm[k]*vocIm[k]); mag[k]=m; vocEnergy+=m*m;
@@ -540,13 +546,12 @@ class TalkBoxProcessor extends AudioWorkletProcessor {
     this.gateSm+= (gateGain-this.gateSm)*(gateGain<this.gateSm?0.3:0.7);
     if(this.gateSm<0.999){ for(let k=0;k<=half;k++){ vocRe[k]*=this.gateSm; vocIm[k]*=this.gateSm; mag[k]*=this.gateSm; } }
 
-    // ---- time-domain vocal for pitch detection ----
-    this.toFull(vocRe,vocIm,this.reX,this.imX); fft.transform(this.reX,this.imX,true);
-    const accV=this.accV, norm=this.olaNorm;
-    for(let n=0;n<N;n++) accV[n]+=this.reX[n]*win[n]*norm;
-    for(let n=0;n<H;n++){ this.detRing[this.detW]=accV[n]; this.detW=(this.detW+1)&4095; }
-    accV.copyWithin(0,H); accV.fill(0,N-H);
+    const norm=this.olaNorm;
     this.frameCount++;
+    // instantaneous frequency per bin (phase vocoder analysis), used by the pitch tracker and the shifter
+    { const lastPhase=this.lastPhase, phaseA=this.phaseA, omegaA=this.omegaA, expct=this.expct, osamp=this.osamp, binW=TWO_PI/N; let mx=0;
+      for(let k=0;k<=half;k++){ const ph=Math.atan2(vocIm[k],vocRe[k]); let tmp=ph-lastPhase[k]; lastPhase[k]=ph; phaseA[k]=ph; tmp-=k*expct; tmp-=TWO_PI*Math.round(tmp/TWO_PI); omegaA[k]=(k+osamp*tmp/TWO_PI)*binW; if(mag[k]>mx) mx=mag[k]; }
+      this.maxMag=mx; }
     this.detectPitch();
     // the talk box mouth only opens for a pitched voice; consonants ride on a 250 ms hold after the last voiced frame
     { const since=(this.frameCount-this.lastVoiced)/this.frameRate; const target= since<0.25 ? 1 : Math.max(0, 1-(since-0.25)/0.12); this.voiceHold+=(target-this.voiceHold)*(target>this.voiceHold?0.6:0.3); }
@@ -587,14 +592,14 @@ class TalkBoxProcessor extends AudioWorkletProcessor {
         const envSm=this.envSm, deemph=this.deemph;
         let ecTot=0; for(let k=1;k<=half;k++) ecTot+=reC[k]*reC[k]+imC[k]*imC[k];
         const present=this.gateSm>0.3;
-        const noiseAmt=present ? (this.voiced ? sib*0.12 : sib*0.9) : 0;
+        const noiseAmt=present ? (this.voiced ? sib*0.08 : (this.unvoicedRun>=2 ? sib*0.45 : sib*0.08)) : 0;
         const nMag=noiseAmt*Math.sqrt(ecTot/half)*1.2;
         const mk=0.7*amp*(tbv?p.blend:1), br=p.bright*4, preA=this.preA;
         for(let k=0;k<=half;k++){
           const e=envSm[k]*(1+br*preA[k]);
           let vr=reC[k]*e*mk, vi=imC[k]*e*mk;
           if(nMag>0){ const nm=nMag*e*deemph[k]*amp, ph=Math.random()*TWO_PI; vr+=nm*Math.cos(ph); vi+=nm*Math.sin(ph); }
-          const bw=hpW[k]*sib*0.5*this.gateSm;
+          const bw=hpW[k]*sib*0.3*this.gateSm*this.voiceHold;
           vocodRe[k]=vr+vocRe[k]*bw; vocodIm[k]=vi+vocIm[k]*bw;
         }
       } else {
@@ -614,17 +619,24 @@ class TalkBoxProcessor extends AudioWorkletProcessor {
     this.updateTuneTargets();
     if(doTune){
       if(p.keepFormants>0.5 && !formantEngine) this.lpcEnvelope();
-      // analysis: instantaneous frequency per bin, spectral peaks and their regions of influence
-      const lastPhase=this.lastPhase, phaseA=this.phaseA, omegaA=this.omegaA, expct=this.expct, osamp=this.osamp;
-      const binW=TWO_PI/N;
-      let maxMag=0;
-      for(let k=0;k<=half;k++){
-        const ph=Math.atan2(vocIm[k],vocRe[k]);
-        let tmp=ph-lastPhase[k]; lastPhase[k]=ph; phaseA[k]=ph;
-        tmp-=k*expct; tmp-=TWO_PI*Math.round(tmp/TWO_PI);
-        omegaA[k]=(k+osamp*tmp/TWO_PI)*binW;
-        if(mag[k]>maxMag) maxMag=mag[k];
-      }
+      // spectral peaks and their regions of influence (phase / instantaneous frequency were analysed above)
+      const phaseA=this.phaseA, omegaA=this.omegaA, maxMag=this.maxMag;
+      // clean-up: keep only the singer's own harmonics (and nothing below the noise floor) for shifting,
+      // so leaked drums, other instruments and hiss are not pitch-shifted along with the voice
+      const sieve=this.sieve, cl=p.clean;
+      if(cl>0){
+        const floorMag=maxMag*0.004, keepOff=1-cl;
+        if(this.voiced && this.hz>0){
+          this.unvoicedRun=0;
+          sieve.fill(keepOff);
+          const binHz=this.sr/N, f0b=this.hz/binHz, maxH=Math.min(Math.floor(half/f0b), Math.floor(9000/this.hz));
+          for(let h=1;h<=maxH;h++){
+            const c=h*f0b, w=2.2+0.006*c; const lo=Math.max(0,Math.floor(c-w)), hi=Math.min(half,Math.ceil(c+w));
+            for(let k=lo;k<=hi;k++){ const d=Math.abs(k-c)/w; const wgt=d<0.6?1:1-(d-0.6)/0.4; const v=keepOff+(1-keepOff)*Math.max(0,wgt); if(v>sieve[k]) sieve[k]=v; }
+          }
+        } else { this.unvoicedRun++; const u=this.unvoicedRun<4?1:1-0.6*cl; sieve.fill(u); }
+        for(let k=0;k<=half;k++) if(mag[k]<floorMag) sieve[k]*=keepOff;
+      } else sieve.fill(1);
       const peaks=this.peaks, peakOf=this.peakOf; let nP=0;
       const thr=maxMag*2e-3;
       for(let k=2;k<half-1;k++){ const m=mag[k]; if(m>thr&&m>mag[k-1]&&m>=mag[k+1]&&m>mag[k-2]&&m>=mag[k+2]) peaks[nP++]=k; }
@@ -645,7 +657,7 @@ class TalkBoxProcessor extends AudioWorkletProcessor {
           if(s.gain<=1e-3) continue;
           const side=slotIdx++%2;
           const wd=active>1?p.width:0, gL=side===0?1:1-wd, gR=side===0?1-wd:1;
-          const r=Math.pow(2,s.shift/12), sp=s.sumPhase, g=s.gain*polyNorm;
+          const r=Math.pow(2,s.shift/12), sp=s.sumPhase, g=s.gain*polyNorm*(useMic?1:this.voiceHold);
           // each peak region moves as a block (identity phase locking) and its phase advances at the shifted true frequency
           for(let i=0;i<nP;i++){
             const pk=peaks[i], pd=Math.round(pk*r);
@@ -654,10 +666,10 @@ class TalkBoxProcessor extends AudioWorkletProcessor {
             let ph=sp[pd]+omegaA[pk]*r*this.H; ph-=TWO_PI*Math.round(ph/TWO_PI); sp[pd]=ph; peakPh[i]=ph;
           }
           for(let k=0;k<=half;k++){
-            const m0=mag[k]; if(m0===0) continue;
+            const m0=mag[k]*sieve[k]; if(m0===0) continue;
             const i=peakOf[k], kd=k+peakShift[i]; if(kd<0||kd>half) continue;
             let m=m0*g;
-            if(keepF){ const eSrc=envRaw[k]+1e-3, eDst=envRaw[kd]+1e-3; let f=eDst/eSrc; if(f>4)f=4; m*=f; }
+            if(keepF){ const eSrc=envRaw[k]+1e-3, eDst=envRaw[kd]+1e-3; let f=eDst/eSrc; if(f>2.5)f=2.5; m*=f; }
             const ph=peakPh[i]+phaseA[k]-phaseA[peaks[i]];
             const cr=m*Math.cos(ph), ci=m*Math.sin(ph);
             tLre[kd]+=cr*gL; tLim[kd]+=ci*gL; tRre[kd]+=cr*gR; tRim[kd]+=ci*gR;
@@ -686,7 +698,9 @@ class TalkBoxProcessor extends AudioWorkletProcessor {
     } else { this.outTBL.fill(0); this.outTBR.fill(0); }
 
     // ---- mix & synthesize ----
-    const gI=p.gInst, gD=p.gDry, gV=p.gVoc, gT=p.gTune, master=p.master;
+    // takeover: while keys are held the dry singer fades out and the keyed voice stands in its place
+    { const tgt=this.held.length>0?1:0; this.keyMix+=(tgt-this.keyMix)*(tgt>this.keyMix?0.5:0.25); }
+    const gI=p.gInst, gD=p.gDry*(1-this.keyMix*p.takeover), gV=p.gVoc, gT=p.gTune, master=p.master;
     const reX=this.reX, imX=this.imX, reY=this.reY, imY=this.imY;
     let eD=0,eV=0,eT=0;
     for(let k=0;k<=half;k++){
@@ -755,37 +769,47 @@ class TalkBoxProcessor extends AudioWorkletProcessor {
   }
 
   detectPitch(){
-    // YIN on the last 2048 samples of the isolated vocal, downsampled by 2
-    const ring=this.detRing, start=(this.detW-2048)&4095, buf=this.detBuf;
-    let rms=0;
-    for(let i=0;i<1024;i++){ const a=ring[(start+2*i)&4095], b=ring[(start+2*i+1)&4095]; const x=(a+b)*0.5; buf[i]=x; rms+=x*x; }
-    rms=Math.sqrt(rms/1024);
-    const srH=this.sr/2, W=512, tauMax=Math.min(511,Math.floor(srH/65)), tauMin=Math.max(2,Math.floor(srH/1000));
-    if(rms<0.004){ this.voiced=false; return; }
-    const d=this.yinD; d[0]=0;
-    for(let tau=1;tau<=tauMax;tau++){ let s=0; for(let j=0;j<W;j++){ const df=buf[j]-buf[j+tau]; s+=df*df; } d[tau]=s; }
-    let run=0; let best=-1, bestVal=1;
-    for(let tau=1;tau<=tauMax;tau++){ run+=d[tau]; const nd = run>0 ? d[tau]*tau/run : 1; d[tau]=nd; }
-    const thr=0.15;
-    for(let tau=tauMin;tau<=tauMax;tau++){
-      if(d[tau]<thr){ while(tau+1<=tauMax && d[tau+1]<d[tau]) tau++; best=tau; bestVal=d[tau]; break; }
+    // Harmonic-sum pitch tracker on the frame being processed: coarse search on a 1/36-octave grid,
+    // then a refinement from the instantaneous frequencies of the harmonic peaks. No look-back, no lag.
+    const half=this.half, mag=this.mag, om=this.omegaA, sr=this.sr, binHz=sr/this.N;
+    const kTop=Math.min(half, Math.floor(5000/binHz));
+    let tot=0; for(let k=1;k<=kTop;k++) tot+=mag[k]*mag[k];
+    const rms=Math.sqrt(tot)/(half*0.5);
+    if(rms<0.003){ this.voiced=false; return; }
+    // harmonic sum with a penalty on the half-harmonic positions, which rejects sub- and super-octave candidates
+    const M=(x)=>{ const b=x/binHz, k=b|0; if(k+1>kTop) return 0; const f=b-k; return mag[k]*(1-f)+mag[k+1]*f; };
+    let bestF=0, bestS=0; const step=Math.pow(2,1/36);
+    for(let f=65; f<=1000; f*=step){
+      let sc=0; const hMax=Math.min(12, Math.floor(5000/f));
+      for(let h=1;h<=hMax;h++){ sc+=(M(h*f)-0.6*M((h+0.5)*f))/Math.sqrt(h); }
+      if(sc>bestS){ bestS=sc; bestF=f; }
     }
-    if(best<0){ // fall back to global min if reasonably periodic
-      for(let tau=tauMin;tau<=tauMax;tau++) if(d[tau]<bestVal){ bestVal=d[tau]; best=tau; }
-      if(bestVal>0.35) { this.voiced=false; return; }
+    if(bestF<=0){ this.voiced=false; return; }
+    let num=0, den=0, harmE=0; const hMax=Math.min(10, Math.floor(5000/bestF)); const f0b=bestF/binHz;
+    for(let h=1;h<=hMax;h++){
+      const c=h*f0b, w=Math.max(2, 0.3*f0b); const lo=Math.max(1,Math.floor(c-w)), hi=Math.min(kTop,Math.ceil(c+w));
+      let kb=-1, mb=0; for(let k=lo;k<=hi;k++){ const m=mag[k]; if(m>mb && m>=mag[k-1] && m>=mag[k+1]){ mb=m; kb=k; } }
+      if(kb<0 || mb<this.maxMag*0.01) continue;
+      const fr=om[kb]*sr/TWO_PI; if(fr<=0 || Math.abs(fr/h-bestF)>bestF*0.06) continue;
+      num+=mb*(fr/h); den+=mb; harmE+=mb*mb+mag[kb-1]*mag[kb-1]+mag[kb+1]*mag[kb+1];
     }
-    let tau=best;
-    if(tau>1 && tau<tauMax){ const s0=d[tau-1], s1=d[tau], s2=d[tau+1]; const den=(s0-2*s1+s2); if(Math.abs(den)>1e-12) tau+= 0.5*(s0-s2)/den; }
-    const hz=srH/tau;
+    const ratio=harmE/(tot+1e-12);
+    const thr=this.voiced?0.25:0.38;   // hysteresis on the harmonic-energy ratio
+    if(den<=0 || ratio<thr){ this.voiced=false; return; }
+    let hz=num/den;
     if(hz<60||hz>1100){ this.voiced=false; return; }
-    this.hz=this.hz>0?this.hz*0.3+hz*0.7:hz; this.voiced=true; this.lastVoiced=this.frameCount;
+    // octave-jump guard: a sudden x2 or /2 against a confident recent track is almost always a slip
+    if(this.hz>0 && (this.frameCount-this.lastVoiced)<6){ const r=hz/this.hz; if(Math.abs(r-2)<0.08||Math.abs(r-0.5)<0.02) hz=this.hz; }
+    this.hz=(this.hz>0 && (this.frameCount-this.lastVoiced)<6)?this.hz*0.3+hz*0.7:hz;
+    this.voiced=true; this.lastVoiced=this.frameCount;
+    this.detMidiSm=69+12*Math.log2(this.hz/440);
   }
 
   updateTuneTargets(){
     const p=this.p;
     let targets=[];
     if(this.voiced && this.hz>0){
-      const detMidi=69+12*Math.log2(this.hz/440);
+      const detMidi=this.detMidiSm>0?this.detMidiSm:69+12*Math.log2(this.hz/440);
       const toward=(n)=>{ // octave-follow: pick the octave of n closest to the singer
         if(p.octaveFollow>0.5){ const pc=((n%12)+12)%12; let best=n, bd=1e9; for(let o=-4;o<=4;o++){ const c=pc+12*(Math.floor(detMidi/12)+o); const dd=Math.abs(c-detMidi); if(dd<bd){bd=dd;best=c;} } return best; }
         return n;
@@ -883,9 +907,9 @@ document.addEventListener('pointerdown', ()=>{ ensureAudio().catch(console.error
 document.addEventListener('click', e=>{ const b=e.target.closest('button'); if(b) b.blur(); });
 
 // ---------- params ----------
-const fmt={ gInst:v=>v.toFixed(2), gDry:v=>v.toFixed(2), gVoc:v=>v.toFixed(2), gTune:v=>v.toFixed(2), master:v=>v.toFixed(2), iso:v=>v.toFixed(2), dedrum:v=>v.toFixed(2), removal:v=>v.toFixed(2), isoLo:v=>v+' Hz', isoHi:v=>v+' Hz', gate:v=>v.toFixed(2),
+const fmt={ gInst:v=>v.toFixed(2), gDry:v=>v.toFixed(2), gVoc:v=>v.toFixed(2), gTune:v=>v.toFixed(2), master:v=>v.toFixed(2), iso:v=>v.toFixed(2), dedrum:v=>v.toFixed(2), removal:v=>v.toFixed(2), takeover:v=>v, isoLo:v=>v+' Hz', isoHi:v=>v+' Hz', gate:v=>v.toFixed(2),
   octave:v=>(v>0?'+':'')+v, bands:v=>v, blend:v=>v.toFixed(2), detail:v=>v, res:v=>v.toFixed(2), bright:v=>v.toFixed(2), drive:v=>v.toFixed(2), dyn:v=>v.toFixed(2), formant:v=>v.toFixed(2)+'×', envSpeed:v=>v.toFixed(2), sib:v=>v.toFixed(2), spread:v=>v.toFixed(2), glide:v=>v.toFixed(2)+' s', attack:v=>v.toFixed(3)+' s', release:v=>v.toFixed(2)+' s',
-  speed:v=>v>=0.99?'instant (hard)':v.toFixed(2), width:v=>v.toFixed(2) };
+  speed:v=>v>=0.99?'instant (hard)':v.toFixed(2), width:v=>v.toFixed(2), clean:v=>v.toFixed(2) };
 const NOTE_NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 (function fillRoot(){ const s=$('select[data-param=root]'); NOTE_NAMES.forEach((n,i)=>{ const o=document.createElement('option'); o.value=i; o.textContent=n; s.appendChild(o); }); })();
 
@@ -910,18 +934,18 @@ let soloOn=false, soloPrev=0.7;
 $('#soloBtn').onclick=()=>{ soloOn=!soloOn; $('#soloBtn').classList.toggle('active',soloOn); if(soloOn){ soloPrev=params.gInst; setParam('gInst',0); } else setParam('gInst',soloPrev); };
 // ---------- presets ----------
 const PRESETS={
-  'Talk-boxed voice':{gInst:.7,gDry:0,gVoc:1,gTune:0,vocMode:2,blend:.35,drive:.35,res:1.5,bright:.5,detail:22,dyn:.4,envSpeed:.6,sib:.35,wave:0,octave:0,speed:1,tuneMode:1,octaveFollow:1,noKeys:2,keepFormants:1,width:.3},
-  'Dirty tube voice':{gInst:.7,gDry:0,gVoc:1,gTune:0,vocMode:2,blend:.55,drive:.75,res:1.9,bright:.7,detail:20,dyn:.3,envSpeed:.7,sib:.25,wave:0,octave:0,speed:1,tuneMode:1,octaveFollow:1,noKeys:2,keepFormants:0,width:.3},
-  'Vocal keys':    {gInst:.7,gDry:0,gVoc:0,gTune:1,speed:1,tuneMode:1,octaveFollow:1,noKeys:2,keepFormants:1,width:.3},
-  'Robot voice':   {gInst:.7,gDry:0,gVoc:0,gTune:1,speed:1,tuneMode:1,octaveFollow:0,noKeys:2,keepFormants:0,width:.4},
-  'Auto-tune (always on)':{gInst:.8,gDry:0,gVoc:0,gTune:1,speed:1,tuneMode:0,octaveFollow:1,noKeys:1,keepFormants:1},
-  'Synth talk box':{gInst:.7,gDry:0,gVoc:1,gTune:0,vocMode:0,wave:0,detail:22,res:1.3,drive:.25,dyn:.4,bright:.5,formant:1,sib:.35,envSpeed:.6,octave:0},
-  'Funk tube':     {gInst:.7,gDry:0,gVoc:1,gTune:0,vocMode:0,wave:0,detail:22,res:1.8,drive:.6,dyn:.25,bright:.7,formant:1,sib:.25,envSpeed:.7,octave:-1},
-  'Robot choir':   {gInst:.7,gDry:0,gVoc:1,gTune:0,vocMode:0,wave:2,detail:32,res:1.2,drive:.1,dyn:.5,formant:1,sib:.2,envSpeed:.5,spread:.6,octave:0},
-  'Classic vocoder':{gInst:.7,gDry:0,gVoc:1,gTune:0,vocMode:1,wave:2,bands:24,formant:1,sib:.3,envSpeed:.5,spread:.5},
-  'Whisper':       {gInst:.6,gDry:0,gVoc:1.3,gTune:0,vocMode:0,wave:4,detail:32,res:1.4,drive:0,dyn:.6,formant:1,sib:.6,envSpeed:.8},
+  'Talk-boxed voice':{gInst:.7,gDry:1,gVoc:1,gTune:0,takeover:1,vocMode:2,blend:.45,drive:.15,res:1.5,bright:.5,detail:22,dyn:.4,envSpeed:.6,sib:.25,clean:.7,wave:0,octave:0,speed:1,tuneMode:1,octaveFollow:1,noKeys:2,keepFormants:1,width:.3},
+  'Dirty tube voice':{gInst:.7,gDry:1,gVoc:1,gTune:0,takeover:1,vocMode:2,blend:.6,drive:.5,res:1.9,bright:.7,detail:20,dyn:.3,envSpeed:.7,sib:.2,clean:.8,wave:0,octave:0,speed:1,tuneMode:1,octaveFollow:1,noKeys:2,keepFormants:0,width:.3},
+  'Vocal keys':    {gInst:.7,gDry:1,gVoc:0,gTune:1,takeover:1,speed:1,tuneMode:1,octaveFollow:1,noKeys:2,keepFormants:1,width:.3,clean:.7},
+  'Robot voice':   {gInst:.7,gDry:1,gVoc:0,gTune:1,takeover:1,speed:1,tuneMode:1,octaveFollow:0,noKeys:2,keepFormants:0,width:.4,clean:.8},
+  'Auto-tune (always on)':{gInst:.8,gDry:0,gVoc:0,gTune:1,takeover:0,speed:1,tuneMode:0,octaveFollow:1,noKeys:1,keepFormants:1,clean:.5},
+  'Synth talk box':{gInst:.7,gDry:1,gVoc:1,gTune:0,takeover:1,vocMode:0,wave:0,detail:22,res:1.3,drive:.25,dyn:.4,bright:.5,formant:1,sib:.35,envSpeed:.6,octave:0},
+  'Funk tube':     {gInst:.7,gDry:1,gVoc:1,gTune:0,takeover:1,vocMode:0,wave:0,detail:22,res:1.8,drive:.6,dyn:.25,bright:.7,formant:1,sib:.25,envSpeed:.7,octave:-1},
+  'Robot choir':   {gInst:.7,gDry:1,gVoc:1,gTune:0,takeover:1,vocMode:0,wave:2,detail:32,res:1.2,drive:.1,dyn:.5,formant:1,sib:.2,envSpeed:.5,spread:.6,octave:0},
+  'Classic vocoder':{gInst:.7,gDry:1,gVoc:1,gTune:0,takeover:1,vocMode:1,wave:2,bands:24,formant:1,sib:.3,envSpeed:.5,spread:.5},
+  'Whisper':       {gInst:.6,gDry:1,gVoc:1.3,gTune:0,takeover:1,vocMode:0,wave:4,detail:32,res:1.4,drive:0,dyn:.6,formant:1,sib:.6,envSpeed:.8},
   'Karaoke':       {gInst:1,gDry:0,gVoc:0,gTune:0},
-  'Vocals only':   {gInst:0,gDry:1,gVoc:0,gTune:0},
+  'Vocals only':   {gInst:0,gDry:1,gVoc:0,gTune:1,takeover:1,speed:1,tuneMode:1,noKeys:2,keepFormants:1,clean:.7},
 };
 const presetBox=$('#presets');
 Object.keys(PRESETS).forEach(name=>{ const b=document.createElement('button'); b.textContent=name; b.onclick=()=>{ for(const k in PRESETS[name]) setParam(k,PRESETS[name][k]); $$('#presets button').forEach(x=>x.classList.toggle('active',x===b)); }; presetBox.appendChild(b); });
