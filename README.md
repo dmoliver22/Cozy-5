@@ -38,10 +38,15 @@ Start with the **presets**: *Talk box*, *Robot choir*, *Whisper*, *Auto-tune*, *
 All DSP lives in one `AudioWorkletProcessor` (inline in `index.html`) running an STFT pipeline
 (Hann window, 75 % overlap, 1024 / 2048 / 4096-point FFT selectable for latency vs. quality):
 
-1. **Vocal isolation** – spectral centre extraction: per bin, the vocal estimate is
-   `max(|Mid| − strength·|Side|, 0)` inside a vocal band (low/high cut), applied to the mid signal.
-   The instrumental is the original minus that estimate, so it stays stereo. A soft gate stops
-   backing bleed from "talking".
+1. **Vocal isolation** – a Wiener-like inter-channel coherence mask (1 for centre-panned content,
+   0 for hard-panned or anti-phase, smooth in between, raised to the *Strength* power) pulls the
+   centred voice out of the mid signal inside a vocal band (low/high cut). Frames are then held in a
+   17-frame ring so a look-ahead harmonic/percussive split (time-median vs. frequency-median, Wiener
+   mask) can strip centred kick/snare/hats out of the vocal estimate (*De-drum*) while leaving them
+   in the backing. The backing is the song minus that cleaned vocal, minus a *Remove from backing*
+   share of the remaining centred harmonic content in the vocal band, so the singer really leaves
+   the track instead of being heard under the effect. A hysteresis gate keyed to the *pitched*
+   energy, plus a 250 ms voice-hold driven by the pitch detector, stops drum bleed from "talking".
 2. **Pitch detection** – YIN on the reconstructed vocal (downsampled ×2), used for the auto-tune
    targets and the green marker on the keyboard.
 3. **Talk box** – a source-filter model, like a real tube in a mouth. Each frame a linear-prediction
