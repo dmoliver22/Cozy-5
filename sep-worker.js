@@ -4,6 +4,18 @@
 const N=4096, HOP=1024, F=1024, T=512, EPS=1e-10;
 let base=self.location.href.replace(/[^/]*$/,'');   // overridden by the page's init message when the worker runs from a blob: URL
 let session=null, sessionP=null;
+const MODEL_PARTS=[['/_blob/61c69f3763cd8eb3512cbf804c47021b','vendor/spleeter2stems_fp16_part1.zip'],['/_blob/35a739aa2144695736e5f6895b0fcaf5','vendor/spleeter2stems_fp16_part2.zip']];
+
+// first entry of a zip file (stored, or deflated via DecompressionStream)
+async function unzipSingle(z){
+  const dv=new DataView(z.buffer, z.byteOffset, z.byteLength);
+  if(dv.getUint32(0,true)!==0x04034b50) throw new Error('not a zip file');
+  const method=dv.getUint16(8,true), csize=dv.getUint32(18,true), nlen=dv.getUint16(26,true), elen=dv.getUint16(28,true);
+  const start=30+nlen+elen; const data=z.subarray(start, start+csize);
+  if(method===0) return data;
+  if(method!==8) throw new Error('unsupported zip method '+method);
+  const ds=new DecompressionStream('deflate-raw'); const out=await new Response(new Blob([data]).stream().pipeThrough(ds)).arrayBuffer(); return new Uint8Array(out);
+}
 
 // Files are fetched as text/bytes and handed over as blob: URLs, so the host's MIME types cannot block a script or module.
 async function blobUrlOf(url, type){ const r=await fetch(url); if(!r.ok) throw new Error('download failed '+r.status+' '+url); return URL.createObjectURL(new Blob([await r.arrayBuffer()],{type})); }
@@ -18,7 +30,8 @@ function loadSession(){
     ort.env.wasm.proxy=false;
     ort.env.logLevel='error';
     const t0=performance.now();
-    const parts=await Promise.all(['model-part1.wasm','model-part2.wasm'].map(async p=>{ const r=await fetch(base+'vendor/'+p); if(!r.ok) throw new Error('model download failed: '+r.status); return new Uint8Array(await r.arrayBuffer()); }));
+    // The ONNX model (39 MB) travels as two uncompressed zip assets of the artifact; locally the same zips sit in vendor/.
+    const parts=await Promise.all(MODEL_PARTS.map(async (urls)=>{ let lastErr; for(const u of urls){ try{ const r=await fetch(new URL(u,base).href); if(!r.ok) throw new Error('HTTP '+r.status); return await unzipSingle(new Uint8Array(await r.arrayBuffer())); }catch(e){ lastErr=e; } } throw new Error('model download failed: '+(lastErr&&lastErr.message)); }));
     const bytes=new Uint8Array(parts[0].length+parts[1].length); bytes.set(parts[0],0); bytes.set(parts[1],parts[0].length);
     postMessage({type:'status', text:'downloading model…'});
     session=await ort.InferenceSession.create(bytes,{executionProviders:['wasm'], graphOptimizationLevel:'all'});

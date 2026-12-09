@@ -3,7 +3,7 @@ Third-party components bundled in this folder
 ONNX Runtime Web (ort.min.js, ort-wasm-simd-threaded.mjs, ort-wasm-simd-threaded.wasm)
   Copyright (c) Microsoft Corporation. MIT License. https://github.com/microsoft/onnxruntime
 
-Spleeter 2-stems model weights (model-part1.wasm + model-part2.wasm: one ONNX file split in two, .wasm is only the served file type)
+Spleeter 2-stems model weights (spleeter2stems_fp16_part1.zip + part2.zip: one fp16 ONNX file split in two, each half in an uncompressed zip)
   Copyright (c) 2019-present, Deezer SA. MIT License. https://github.com/deezer/spleeter
   Converted from the released TensorFlow checkpoint to ONNX (fp16 weights); the two parts are
   concatenated in the browser before loading. Hennequin et al., "Spleeter: a fast and efficient
