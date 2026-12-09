@@ -55,17 +55,21 @@ All DSP lives in one `AudioWorkletProcessor` (inline in `index.html`) running an
 2. **Pitch tracking** – a harmonic-sum tracker on the very frame being processed (coarse 1/36-octave
    search with a half-harmonic penalty, then refinement from the instantaneous frequencies of the
    harmonic peaks), so the retune has no look-back lag. Voicing comes from the harmonic-energy ratio
-   with hysteresis, plus an octave-jump guard.
-3. **Talk box** – a source-filter model, like a real tube in a mouth. Each frame a linear-prediction
-   (LPC, order 18) vocal-tract envelope is extracted from the pre-emphasised voice spectrum over the
-   0–12 kHz band (via Wiener–Khinchin, so it is sample-aligned with the carrier). The power spectrum
-   is first smoothed across ±0.6·f0 so the poles land on the formants rather than on the singer's
-   harmonics, and the predictor gets ~40 Hz of bandwidth expansion, which gives the rounded,
-   non-ringing resonances of a real mouth. The envelope is followed with a symmetric ~45 ms
-   articulation smoother and cross-faded to a closed-lips low-pass when no voice is present, so the
-   tube hums instead of cutting out. That mouth shape, plus a tube response (90 Hz high-pass,
-   4.5 kHz roll-off), filters a polyBLEP saw-plus-sub carrier at a steady level (*Dynamics* sets
-   how much of the singer's loudness is allowed through). Unvoiced frames switch the excitation to
+   with hysteresis, plus an octave-jump guard. Bins below 150 Hz are ignored and a candidate must have
+   harmonics above 900 Hz once the glottal tilt is removed, so a bass line is not mistaken for the singer.
+   The centre is only taken out of the backing while the singer is present, so bass and kick stay in
+   the track between phrases and backing + dry always sums back to the song.
+3. **Talk box** – a source-filter model, like a real tube in a mouth. While the singer is voiced, their
+   mouth shape is read straight off their harmonics: the isolated-vocal spectrum is sampled at h·f0, the
+   −6 dB/oct glottal tilt is taken out, and the samples are interpolated in dB (a CheapTrick-style
+   envelope). Everything between the harmonics (bass, bleed, reverb) is ignored and the formants keep
+   their full depth, which is what makes the vowels read. Harmonics below 240 Hz are skipped, where the
+   kick and bass live. The envelope is loudness-normalised against a saw carrier so every vowel leaves
+   the tube at the same level, followed with a symmetric ~45 ms articulation smoother, and cross-faded
+   to a closed-lips low-pass when the singer stops, so the tube hums quietly instead of cutting out. A
+   tube response (90 Hz high-pass, 4.5 kHz roll-off) and the mouth shape then filter a polyBLEP
+   saw-plus-sub carrier (*Dynamics* sets how much of the singer's loudness is allowed through).
+   Unvoiced frames switch the excitation to
    shaped noise and high-band sibilance is passed through, so consonants stay intelligible.
    A classic band vocoder is kept as an alternative engine.
 4. **Vocal keys / auto-tune** – a phase-locked (peak-region) phase-vocoder pitch shifter with up to
