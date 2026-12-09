@@ -51,7 +51,7 @@ All DSP lives in one `AudioWorkletProcessor` (inline in `index.html`) running an
 (Hann window, 75 % overlap, 1024 / 2048 / 4096-point FFT selectable for latency vs. quality):
 
 0. **Neural separation** – `sep-worker.js` frames the song as Spleeter does (4096-point STFT, hop 1024,
-   periodic Hann), feeds 512-frame magnitude patches to the two U-Nets (`vendor/spleeter2stems_fp16.onnx`,
+   periodic Hann), feeds 512-frame magnitude patches to the two U-Nets (`vendor/model-part1.wasm` + `model-part2.wasm`, one ONNX file split for hosting,
    converted from the released checkpoint), builds the ratio masks (exponent 2) and resynthesises the
    vocal stem by overlap-add; backing = song − vocal. The engine then analyses the stem directly, and
    the HPSS de-drum and singer-strip stages are bypassed. Without stems (or when turned off) it falls

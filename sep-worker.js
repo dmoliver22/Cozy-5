@@ -18,7 +18,7 @@ function loadSession(){
     ort.env.wasm.proxy=false;
     ort.env.logLevel='error';
     const t0=performance.now();
-    const parts=await Promise.all(['part1','part2'].map(async p=>{ const r=await fetch(base+'vendor/spleeter2stems_fp16.onnx.'+p); if(!r.ok) throw new Error('model download failed: '+r.status); return new Uint8Array(await r.arrayBuffer()); }));
+    const parts=await Promise.all(['model-part1.wasm','model-part2.wasm'].map(async p=>{ const r=await fetch(base+'vendor/'+p); if(!r.ok) throw new Error('model download failed: '+r.status); return new Uint8Array(await r.arrayBuffer()); }));
     const bytes=new Uint8Array(parts[0].length+parts[1].length); bytes.set(parts[0],0); bytes.set(parts[1],parts[0].length);
     postMessage({type:'status', text:'downloading model…'});
     session=await ort.InferenceSession.create(bytes,{executionProviders:['wasm'], graphOptimizationLevel:'all'});
